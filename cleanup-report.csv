@@ -1,0 +1,73 @@
+Change,Deck or arc,Source deck ID,Detail
+Merged same-name decks with different prompts,Depression: Activation,6ab5822f375fe348295b03b4 + 6ab5825b60aadf3b3bc862ec,50 prompts before dedupe
+Merged same-name decks with different prompts,Depression: Maintenance,6ab5825e375fe348295b040a + 6ab5829d3c0d951094670302,50 prompts before dedupe
+Merged same-name decks with different prompts,Depression: Meaning & Connection,6ab582578dd27f1164215e70 + 6ab58263b7a73bc091dad17b,50 prompts before dedupe
+Removed repeated prompts,Career & Calling,6a60bc0470146ad3bf8c077b,200 -> 185
+Standalone deck not at 200 prompts,Career & Calling,6a60bc0470146ad3bf8c077b,185 prompts
+Removed repeated prompts,Code Switching & Authentic Voice,6a8b1fa223b8f64e573218bb,200 -> 199
+Standalone deck not at 200 prompts,Code Switching & Authentic Voice,6a8b1fa223b8f64e573218bb,199 prompts
+Removed repeated prompts,Colorism,6a8b1ff9d90f03e0626de0b5,200 -> 189
+Standalone deck not at 200 prompts,Colorism,6a8b1ff9d90f03e0626de0b5,189 prompts
+Removed repeated prompts,Couples Connection,6a5a31a71bce64137cb7b2e7,200 -> 189
+Standalone deck not at 200 prompts,Couples Connection,6a5a31a71bce64137cb7b2e7,189 prompts
+Removed repeated prompts,Depression: Activation,6ab5822f375fe348295b03b4,50 -> 49
+Removed repeated prompts,Divorce: Telling People (Part 1),6ad91773736195a692cd6f10,25 -> 24
+Removed repeated prompts,Divorce: The Decision (Part 1),6ad91773e5d969b0a6462d61,25 -> 24
+Removed repeated prompts,Family Origins,6a60bb7dc92610799e7ebb3f,201 -> 198
+Standalone deck not at 200 prompts,Family Origins,6a60bb7dc92610799e7ebb3f,198 prompts
+Removed repeated prompts,Feelings in Literal,6b03046abf43e1efcf52f0a2,200 -> 199
+Standalone deck not at 200 prompts,Feelings in Literal,6b03046abf43e1efcf52f0a2,199 prompts
+Removed repeated prompts,First Session Warm-Up,6a5a31a71bce64137cb7b2e3,204 -> 203
+Standalone deck not at 200 prompts,First Session Warm-Up,6a5a31a71bce64137cb7b2e3,203 prompts
+Removed repeated prompts,Food Insecurity & Nourishment,6a8b2238d988a5078a8e3ee4,200 -> 127
+Standalone deck not at 200 prompts,Food Insecurity & Nourishment,6a8b2238d988a5078a8e3ee4,127 prompts
+Removed repeated prompts,Friendship & Connection,6a60bb80ebb2d10a86526009,180 -> 164
+Standalone deck not at 200 prompts,Friendship & Connection,6a60bb80ebb2d10a86526009,164 prompts
+Removed repeated prompts,Gentle Support,6a5a31a71bce64137cb7b2ea,200 -> 188
+Standalone deck not at 200 prompts,Gentle Support,6a5a31a71bce64137cb7b2ea,188 prompts
+Removed repeated prompts,Grief & Ancestral Healing,6a8b20c42961be3447c58b9c,200 -> 133
+Standalone deck not at 200 prompts,Grief & Ancestral Healing,6a8b20c42961be3447c58b9c,133 prompts
+Removed repeated prompts,Holding Grief,6a5a4c01d7c1853b28ac8c9b,200 -> 181
+Standalone deck not at 200 prompts,Holding Grief,6a5a4c01d7c1853b28ac8c9b,181 prompts
+Removed repeated prompts,Housing Insecurity & Home,6a8b2238d988a5078a8e3ee5,200 -> 126
+Standalone deck not at 200 prompts,Housing Insecurity & Home,6a8b2238d988a5078a8e3ee5,126 prompts
+Removed repeated prompts,Intake: What's Present Now (Part 1),6abb78260cf620147d62dc99,50 -> 49
+Removed repeated prompts,Kids Wonder Cards,6a5a31a71bce64137cb7b2ec,200 -> 196
+Standalone deck not at 200 prompts,Kids Wonder Cards,6a5a31a71bce64137cb7b2ec,196 prompts
+Removed repeated prompts,Living Authentically,6a5e248bb17ec3cbcb8ce2f2,200 -> 153
+Standalone deck not at 200 prompts,Living Authentically,6a5e248bb17ec3cbcb8ce2f2,153 prompts
+Removed repeated prompts,Meaning & Existential Questions,6a60bc04fdeb4b65263d8003,200 -> 194
+Standalone deck not at 200 prompts,Meaning & Existential Questions,6a60bc04fdeb4b65263d8003,194 prompts
+Standalone deck not at 200 prompts,Mini Intake: Starting Here,6abb9d7f2bad039bdfbf9a72,50 prompts
+Removed repeated prompts,Money & Worth: What Money Means (Part 2),6ad918a223c623d971051cdf,25 -> 24
+Removed repeated prompts,Mother Tongue & Naming,6a8b1e5315d497dd28e6539e,200 -> 199
+Standalone deck not at 200 prompts,Mother Tongue & Naming,6a8b1e5315d497dd28e6539e,199 prompts
+Removed repeated prompts,Neurodivergent Ways,6a5e248bb17ec3cbcb8ce2f3,200 -> 154
+Standalone deck not at 200 prompts,Neurodivergent Ways,6a5e248bb17ec3cbcb8ce2f3,154 prompts
+Removed repeated prompts,No Is a Sentence: The Body Vote,6b0305298501314a6fb3c116,25 -> 24
+Removed repeated prompts,Pacing a New Thing: Choosing a Pace,6b0304f322dc690b1681ecb2,25 -> 24
+Removed repeated prompts,Pacing a New Thing: Reading the Signals,6b0304f38847df704442e6e1,25 -> 24
+Standalone deck not at 200 prompts,Parenting With Presence,6a60bb7e96df5f78bf47559f,205 prompts
+Removed repeated prompts,Purpose & Legacy,6a60bc066c352adfb15f42fe,200 -> 174
+Standalone deck not at 200 prompts,Purpose & Legacy,6a60bc066c352adfb15f42fe,174 prompts
+Removed repeated prompts,Queer Reflections,6a5e248bb17ec3cbcb8ce2f1,200 -> 160
+Standalone deck not at 200 prompts,Queer Reflections,6a5e248bb17ec3cbcb8ce2f1,160 prompts
+Removed repeated prompts,Racial Stress & Repair,6a8b1f38ffe85351d6b6ba9b,200 -> 199
+Standalone deck not at 200 prompts,Racial Stress & Repair,6a8b1f38ffe85351d6b6ba9b,199 prompts
+Removed repeated prompts,Recovering from Narcissistic Abuse,6a8af1b2fabc306d1eba022a,200 -> 199
+Standalone deck not at 200 prompts,Recovering from Narcissistic Abuse,6a8af1b2fabc306d1eba022a,199 prompts
+Removed repeated prompts,Resilience Roots,6a5a31a71bce64137cb7b2e5,200 -> 194
+Standalone deck not at 200 prompts,Resilience Roots,6a5a31a71bce64137cb7b2e5,194 prompts
+Removed repeated prompts,Senior Reflections,6a5a31a71bce64137cb7b2e8,200 -> 193
+Standalone deck not at 200 prompts,Senior Reflections,6a5a31a71bce64137cb7b2e8,193 prompts
+Removed repeated prompts,Staying Connected,6b03049985c641ef5b21f2ef,200 -> 198
+Standalone deck not at 200 prompts,Staying Connected,6b03049985c641ef5b21f2ef,198 prompts
+Removed repeated prompts,Table Talk,6a60068076e7e39b0c5a95ba,200 -> 169
+Standalone deck not at 200 prompts,Table Talk,6a60068076e7e39b0c5a95ba,169 prompts
+Removed repeated prompts,The Creative Spark,6a60bc050613ed600a225aff,200 -> 187
+Standalone deck not at 200 prompts,The Creative Spark,6a60bc050613ed600a225aff,187 prompts
+Removed repeated prompts,Would You Rather,6a5a4c01d7c1853b28ac8c9c,200 -> 168
+Standalone deck not at 200 prompts,Would You Rather,6a5a4c01d7c1853b28ac8c9c,168 prompts
+Removed repeated prompts,Young Adult Crossroads,6a5a31a71bce64137cb7b2eb,200 -> 177
+Standalone deck not at 200 prompts,Young Adult Crossroads,6a5a31a71bce64137cb7b2eb,177 prompts
+Guided arc with few phases,Mini Getting to Know You,,1 phase(s)

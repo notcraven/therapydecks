@@ -1,0 +1,875 @@
+/* TherapyDecks: static single-page app. No build step. */
+(function () {
+  "use strict";
+  const CFG = window.TD_CONFIG;
+  const $ = (s, el = document) => el.querySelector(s);
+  const main = $("#main");
+
+  /* ---------- Labels ---------- */
+  const LABELS = {
+    audience: { all: "All audiences", adults: "Adults", teens: "Teens", kids: "Kids", couples: "Couples", family: "Families", young_adults: "Young adults", seniors: "Older adults", therapists: "Therapists" },
+    style: { reflective: "Reflective", sensitive_topics: "Sensitive topics", open_ended: "Open-ended", support: "Support", values: "Values", absurd: "Playful and absurd", resilience: "Resilience", imaginative: "Imaginative", foundation: "Foundations", small_talk: "Small talk and warm-ups" },
+    intensity: { light: "Light", moderate: "Moderate", deep: "Deep" },
+    tier: { free: "Free", mid: "Core", premium: "Premium" },
+    collection: { client: "Client decks", therapist: "Therapist practice" }
+  };
+  const STYLE_BLURB = {
+    reflective: "Prompts that slow things down and invite noticing.",
+    sensitive_topics: "Focused decks for specific clinical themes. Review before use.",
+    open_ended: "Broad conversation starters for any stage of work.",
+    support: "Gentle prompts for hard seasons and steady support.",
+    values: "Clarifying what matters and acting on it.",
+    absurd: "Silly, low-stakes questions that build rapport fast.",
+    resilience: "Strengths, coping, and what has helped before.",
+    imaginative: "What-ifs and creative framing to loosen stuck thinking.",
+    foundation: "Core skills and starting points.",
+    small_talk: "Easy warm-ups for first sessions and groups."
+  };
+  const label = (kind, v) => (LABELS[kind] && LABELS[kind][v]) || v || "";
+  const TIER_RANK = { free: 0, mid: 1, premium: 2 };
+
+  /* ---------- Storage (fails quietly) ---------- */
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem("td." + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem("td." + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
+  };
+
+  /* ---------- Utilities ---------- */
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = n => n.toLocaleString("en-US");
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200); }
+  function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+  function plural(n, one, many) { return fmt(n) + " " + (n === 1 ? one : (many || one + "s")); }
+  function ask(message, okLabel) {
+    return new Promise(resolve => {
+      const d = document.createElement("dialog");
+      d.className = "ask";
+      d.innerHTML = `<p>${esc(message)}</p><div class="actions"><button class="btn btn-secondary" value="no">Cancel</button><button class="btn btn-primary" value="yes">${esc(okLabel || "Yes")}</button></div>`;
+      document.body.appendChild(d);
+      d.addEventListener("click", e => { const b = e.target.closest("button"); if (b) d.close(b.value); });
+      d.addEventListener("close", () => { resolve(d.returnValue === "yes"); d.remove(); });
+      d.showModal(); d.querySelector('[value="no"]').focus();
+    });
+  }
+
+  /* ---------- Data ---------- */
+  let CATALOG = null, DECKS = {}, ARCS = {}, PROMPTS = null, promptsLoading = null, SEARCH_INDEX = null;
+  async function loadCatalog() {
+    const r = await fetch("data/catalog.json");
+    CATALOG = await r.json();
+    CATALOG.decks.forEach(d => { DECKS[d.id] = d; });
+    CATALOG.arcs.forEach(a => { ARCS[a.id] = a; a.decks.forEach(id => { DECKS[id].arcId = a.id; }); });
+  }
+  function loadPrompts() {
+    if (PROMPTS) return Promise.resolve(PROMPTS);
+    if (!promptsLoading) promptsLoading = fetch("data/prompts.json").then(r => r.json()).then(p => (PROMPTS = p));
+    return promptsLoading;
+  }
+  const standalone = () => CATALOG.decks.filter(d => !d.arc);
+
+  /* ---------- Access ---------- */
+  function currentTier() {
+    if (CFG.enforceTiers) return (Auth.profile && Auth.profile.tier) || "free";
+    return store.get("previewTier", "premium");
+  }
+
+  /* ---------- Accounts (Supabase, one-time email link) ---------- */
+  const Auth = {
+    client: null, user: null, profile: null, ready: false,
+    get enabled() { return !!this.client; },
+    async init() {
+      if (!CFG.supabaseUrl || !CFG.supabaseKey || !window.supabase) { this.ready = true; return; }
+      try {
+        this.client = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
+          auth: { flowType: "pkce", detectSessionInUrl: true, persistSession: true, autoRefreshToken: true }
+        });
+        const { data } = await this.client.auth.getSession();
+        this.user = data.session ? data.session.user : null;
+        // The sign-in link returns with ?code=… in the address. Remove it and go back where the person started.
+        const url = new URL(location.href);
+        if (url.searchParams.has("code") || url.searchParams.has("error_description")) {
+          const err = url.searchParams.get("error_description");
+          url.search = "";
+          const back = store.get("returnTo", "#/account");
+          history.replaceState(null, "", url.pathname + (location.hash && location.hash !== "#" ? location.hash : back));
+          store.set("returnTo", null);
+          if (err) setTimeout(() => toast("Sign-in link didn't work: " + err), 300);
+        }
+        if (this.user) await this.afterSignIn();
+        this.client.auth.onAuthStateChange((event, session) => {
+          const was = this.user ? this.user.id : null;
+          this.user = session ? session.user : null;
+          // Supabase asks that no other calls run inside this callback, so defer the work.
+          setTimeout(async () => {
+            if (this.user && this.user.id !== was) { await this.afterSignIn(); route(); }
+            if (!this.user && was) { this.profile = null; renderAuthStatus(); route(); }
+          }, 0);
+        });
+      } catch (e) {
+        console.error("Account service unavailable", e);
+        this.client = null;
+      }
+      this.ready = true;
+      renderAuthStatus();
+    },
+    async afterSignIn() {
+      const { data, error } = await this.client.from("profiles").select("tier, email").eq("id", this.user.id).maybeSingle();
+      if (!error) this.profile = data || { tier: "free" };
+      await Data.migrateLocal();
+      renderAuthStatus();
+    },
+    async sendLink(email) {
+      store.set("returnTo", location.hash && !location.hash.startsWith("#/account") ? location.hash : "#/account");
+      return this.client.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
+    },
+    async signOut() { await this.client.auth.signOut(); this.user = null; this.profile = null; renderAuthStatus(); }
+  };
+  function renderAuthStatus() {
+    const el = $("#auth-status"); if (!el) return;
+    if (!Auth.enabled) { el.hidden = true; return; }
+    el.hidden = false;
+    el.textContent = Auth.user ? "Signed in" : "Sign in";
+    el.setAttribute("aria-label", Auth.user ? "Account: signed in as " + Auth.user.email : "Sign in");
+  }
+
+  /* Saved sessions and history: the account when signed in, this browser otherwise. */
+  const Data = {
+    get remote() { return Auth.enabled && !!Auth.user; },
+    fail(err) { console.error(err); toast("Couldn't reach your account. Check your connection and try again."); throw err; },
+    async listSaved() {
+      if (!this.remote) return store.get("saved", []);
+      const { data, error } = await Auth.client.from("saved_sessions").select("id, name, items, mode, created_at").order("created_at", { ascending: false });
+      if (error) this.fail(error);
+      return data.map(r => ({ id: r.id, name: r.name, items: r.items, mode: r.mode, created: Date.parse(r.created_at) }));
+    },
+    async addSaved(s) {
+      if (!this.remote) { const all = store.get("saved", []); all.unshift({ id: uid(), created: Date.now(), ...s }); store.set("saved", all); return; }
+      const { error } = await Auth.client.from("saved_sessions").insert({ name: s.name.slice(0, 120), items: s.items, mode: s.mode });
+      if (error) this.fail(error);
+    },
+    async deleteSaved(id) {
+      if (!this.remote) { store.set("saved", store.get("saved", []).filter(s => s.id !== id)); return; }
+      const { error } = await Auth.client.from("saved_sessions").delete().eq("id", id);
+      if (error) this.fail(error);
+    },
+    async listHistory() {
+      if (!this.remote) return store.get("history", []);
+      const { data, error } = await Auth.client.from("session_history").select("id, ran_at, title, decks, items, seen, total").order("ran_at", { ascending: false }).limit(200);
+      if (error) this.fail(error);
+      return data.map(r => ({ id: r.id, at: Date.parse(r.ran_at), title: r.title, decks: r.decks, items: r.items, seen: r.seen, total: r.total }));
+    },
+    async addHistory(h) {
+      if (!this.remote) { const all = store.get("history", []); all.unshift(h); store.set("history", all.slice(0, 200)); return; }
+      const { error } = await Auth.client.from("session_history").insert({ ran_at: new Date(h.at).toISOString(), title: h.title.slice(0, 120), decks: h.decks, items: h.items, seen: h.seen, total: h.total });
+      if (error) this.fail(error);
+    },
+    async clearHistory() {
+      if (!this.remote) { store.set("history", []); return; }
+      const { error } = await Auth.client.from("session_history").delete().eq("user_id", Auth.user.id);
+      if (error) this.fail(error);
+    },
+    // First sign-in on a device: move anything saved in this browser into the account.
+    async migrateLocal() {
+      const saved = store.get("saved", []), hist = store.get("history", []);
+      if (!saved.length && !hist.length) return;
+      try {
+        if (saved.length) {
+          const { error } = await Auth.client.from("saved_sessions").insert(saved.map(s => ({ name: String(s.name).slice(0, 120), items: s.items, mode: s.mode === "ordered" ? "ordered" : "mixed", created_at: new Date(s.created || Date.now()).toISOString() })));
+          if (error) throw error;
+          store.set("saved", []);
+        }
+        if (hist.length) {
+          const { error } = await Auth.client.from("session_history").insert(hist.map(h => ({ ran_at: new Date(h.at).toISOString(), title: String(h.title).slice(0, 120), decks: h.decks, items: h.items, seen: h.seen, total: h.total })));
+          if (error) throw error;
+          store.set("history", []);
+        }
+        toast("Moved your saved sessions and history from this browser into your account");
+      } catch (e) { console.error("Migration failed", e); }
+    }
+  };
+  const canOpen = item => TIER_RANK[currentTier()] >= TIER_RANK[item.tier];
+  function tierBadge(item) {
+    const locked = !canOpen(item);
+    return `<span class="badge tier-${esc(item.tier)}${locked ? " locked" : ""}">${esc(label("tier", item.tier))}${locked ? '<span class="visually-hidden"> (locked on your plan)</span>' : ""}</span>`;
+  }
+  function lockNote(item) {
+    return `<div class="lock-note"><p><strong>This ${item.decks ? "guided arc" : "deck"} is part of ${esc(label("tier", item.tier))}.</strong> You can browse its details. Upgrade to open the prompts and run it in session.</p><a class="btn btn-primary" href="#/pricing">See plans</a></div>`;
+  }
+
+  /* ---------- Preferences ---------- */
+  function applyPrefs() {
+    const p = store.get("prefs", { light: false, large: false });
+    document.documentElement.classList.toggle("light", !!p.light);
+    document.documentElement.classList.toggle("large", !!p.large);
+    $("#pref-theme").setAttribute("aria-pressed", String(!!p.light));
+    $("#pref-text").setAttribute("aria-pressed", String(!!p.large));
+  }
+  function togglePref(k) { const p = store.get("prefs", {}); p[k] = !p[k]; store.set("prefs", p); applyPrefs(); }
+
+  /* ---------- Planner state ---------- */
+  const getPlan = () => store.get("plan", []);
+  function setPlan(p) { store.set("plan", p); updatePlannerCount(); }
+  function addToPlan(deckId, count) {
+    const p = getPlan();
+    if (p.some(x => x.deckId === deckId)) { toast("Already in your planner"); return; }
+    p.push({ deckId, count: count || 5 }); setPlan(p); toast("Added to Session Planner");
+  }
+  function updatePlannerCount() {
+    const n = getPlan().length, el = $("#planner-count");
+    el.hidden = !n; el.textContent = n; el.setAttribute("aria-label", n + " decks in planner");
+  }
+
+  /* ---------- Router ---------- */
+  function parseHash() {
+    const h = location.hash.replace(/^#/, "") || "/";
+    const [path, qs] = h.split("?");
+    const params = new URLSearchParams(qs || "");
+    const parts = path.split("/").filter(Boolean);
+    return { path, parts, params };
+  }
+  function setQuery(params) {
+    const { path } = parseHash();
+    const q = params.toString();
+    history.replaceState(null, "", "#" + path + (q ? "?" + q : ""));
+  }
+  const ROUTES = {
+    "": renderHome, library: renderLibrary, deck: renderDeck, search: renderSearch, categories: renderCategories,
+    guided: renderGuided, arc: renderArc, therapist: renderTherapist, planner: renderPlanner, saved: renderSaved,
+    history: renderHistory, pricing: renderPricing, account: renderAccount, about: renderAbout, contact: renderContact
+  };
+  let lastPath = null;
+  function route() {
+    const r = parseHash();
+    const fn = ROUTES[r.parts[0] || ""] || renderNotFound;
+    const first = "/" + (r.parts[0] || "");
+    document.querySelectorAll("#site-nav a").forEach(a => {
+      const target = a.getAttribute("href").slice(1);
+      const match = target === first || (first === "/deck" && target === "/library") || (first === "/arc" && target === "/guided");
+      if (match) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    $("#site-nav").classList.remove("open"); $(".nav-toggle").setAttribute("aria-expanded", "false");
+    const changedPage = r.path !== lastPath; lastPath = r.path;
+    fn(r);
+    if (changedPage) {
+      window.scrollTo(0, 0);
+      const h1 = $("h1", main); if (h1) { h1.setAttribute("tabindex", "-1"); h1.focus({ preventScroll: true }); }
+    }
+  }
+  function setTitle(t) { document.title = t ? t + " · TherapyDecks" : "TherapyDecks"; }
+
+  /* ---------- Shared renderers ---------- */
+  function deckTile(d, opts = {}) {
+    const arc = d.arcId ? ARCS[d.arcId] : null;
+    return `<article class="tile">
+      <h3><a class="stretch" href="#/deck/${esc(d.id)}">${esc(d.name)}</a></h3>
+      <div class="badges">${tierBadge(d)}<span class="badge">${esc(label("audience", d.audience))}</span><span class="badge">${esc(label("intensity", d.intensity))}</span></div>
+      <div class="meta">${plural(d.count, "prompt")} · ${esc(label("style", d.style))}${arc ? ` · Phase ${esc(d.phase)} of ${esc(arc.name)}` : ""}</div>
+      ${opts.noActions ? "" : `<div class="tile-actions"><button class="btn btn-ghost btn-small" data-action="add-plan" data-deck="${esc(d.id)}">+ Planner</button></div>`}
+    </article>`;
+  }
+  function arcTile(a) {
+    const n = a.decks.reduce((s, id) => s + DECKS[id].count, 0);
+    return `<article class="tile">
+      <h3><a class="stretch" href="#/arc/${esc(a.id)}">${esc(a.name)}</a></h3>
+      <div class="badges">${tierBadge(a)}<span class="badge">${esc(label("audience", a.audience))}</span></div>
+      <div class="meta">${plural(a.decks.length, "phase")} · ${plural(n, "prompt")}</div>
+    </article>`;
+  }
+  function selectField(id, lab, kind, values, current, allLabel) {
+    return `<div class="field"><label for="${id}">${esc(lab)}</label><select id="${id}" data-param="${kind}">
+      <option value="">${esc(allLabel || "Any")}</option>
+      ${values.map(v => `<option value="${esc(v)}"${v === current ? " selected" : ""}>${esc(label(kind, v))}</option>`).join("")}
+    </select></div>`;
+  }
+  const uniq = (arr, k) => [...new Set(arr.map(x => x[k]).filter(Boolean))];
+
+  /* ---------- Home ---------- */
+  function renderHome() {
+    setTitle("");
+    const st = standalone(), total = CATALOG.decks.reduce((s, d) => s + d.count, 0);
+    main.innerHTML = `
+      <section class="hero">
+        <div>
+          <h1>Better questions for the <em>room you're in</em>.</h1>
+          <p class="lede">TherapyDecks is a digital library of therapeutic question card decks for clinicians, counselors, educators, and facilitators. Draw prompts in the browser on a laptop, tablet, or phone.</p>
+          <div class="actions"><a class="btn btn-primary" href="#/library">Browse the library</a><a class="btn btn-secondary" href="#/planner">Plan a session</a></div>
+          <div class="stats">
+            <div class="stat"><b>${fmt(st.length)}</b>decks</div>
+            <div class="stat"><b>${fmt(CATALOG.arcs.length)}</b>guided arcs</div>
+            <div class="stat"><b>${fmt(total)}</b>prompts</div>
+          </div>
+        </div>
+        <div class="hero-cards" aria-hidden="true">
+          <div class="pcard">What would it look like to let this feeling simply be here?</div>
+          <div class="pcard">Which value do you want to lead with this week?</div>
+          <div class="pcard">What has helped you get through a hard day before?</div>
+        </div>
+      </section>
+      <h2>How it works</h2>
+      <div class="grid">
+        <div class="feature"><h3>Deck Library</h3><p>Decks organized by audience, topic, and clinical style.</p></div>
+        <div class="feature"><h3>Guided Decks</h3><p>Multi-phase arcs that move from opening up to carrying work forward.</p></div>
+        <div class="feature"><h3>Session Planner</h3><p>Combine several decks, choose how many cards to draw from each, and get a random selection.</p></div>
+        <div class="feature"><h3>In-room runner</h3><p>Full-screen, one card at a time, with the screen dimmed and nothing else on it.</p></div>
+        <div class="feature"><h3>Search Prompts</h3><p>Find a specific question across every deck.</p></div>
+        <div class="feature"><h3>Accessible by design</h3><p>Light mode, larger text, full keyboard control, and reduced motion support.</p></div>
+      </div>
+      <h2>Start free</h2>
+      <div class="grid">${st.filter(d => d.tier === "free").map(d => deckTile(d)).join("")}</div>`;
+  }
+
+  /* ---------- Library ---------- */
+  const PAGE = 48;
+  function renderLibrary({ params }) {
+    setTitle("Deck Library");
+    const all = CATALOG.decks;
+    main.innerHTML = `
+      <h1>Deck Library</h1>
+      <p class="lede">Every deck, filterable by audience, clinical style, intensity, and plan.</p>
+      <form class="filters" role="search" onsubmit="return false">
+        <div class="field grow"><label for="f-q">Deck name</label><input type="search" id="f-q" data-param="q" value="${esc(params.get("q") || "")}" placeholder="e.g. grief, ADHD, boundaries"></div>
+        ${selectField("f-aud", "Audience", "audience", uniq(all, "audience"), params.get("audience"))}
+        ${selectField("f-style", "Style", "style", uniq(all, "style"), params.get("style"))}
+        ${selectField("f-int", "Intensity", "intensity", ["light", "moderate", "deep"], params.get("intensity"))}
+        ${selectField("f-tier", "Plan", "tier", ["free", "mid", "premium"], params.get("tier"))}
+        <div class="field"><label for="f-type">Show</label><select id="f-type" data-param="type">
+          <option value="">Standalone decks</option>
+          <option value="phases"${params.get("type") === "phases" ? " selected" : ""}>Guided arc phases</option>
+          <option value="all"${params.get("type") === "all" ? " selected" : ""}>Everything</option>
+        </select></div>
+      </form>
+      <p class="result-count" aria-live="polite" id="lib-count"></p>
+      <div class="grid" id="lib-grid"></div>
+      <div class="pager" id="lib-pager"></div>`;
+    const draw = () => {
+      const p = parseHash().params;
+      const q = (p.get("q") || "").toLowerCase().trim(), type = p.get("type") || "";
+      let list = all.filter(d => type === "all" ? true : type === "phases" ? !!d.arc : !d.arc);
+      ["audience", "style", "intensity", "tier"].forEach(k => { const v = p.get(k); if (v) list = list.filter(d => d[k] === v); });
+      if (q) list = list.filter(d => d.name.toLowerCase().includes(q) || (d.arc || "").toLowerCase().includes(q));
+      const page = Math.max(1, +p.get("page") || 1), pages = Math.max(1, Math.ceil(list.length / PAGE));
+      $("#lib-count").textContent = plural(list.length, "deck") + (pages > 1 ? ` · page ${page} of ${pages}` : "");
+      $("#lib-grid").innerHTML = list.length ? list.slice((page - 1) * PAGE, page * PAGE).map(d => deckTile(d)).join("") : `<div class="empty">No decks match these filters.</div>`;
+      $("#lib-pager").innerHTML = pages > 1 ? `
+        <button class="btn btn-secondary btn-small" data-page="${page - 1}" ${page <= 1 ? "disabled" : ""}>Previous</button>
+        <span class="muted">Page ${page} of ${pages}</span>
+        <button class="btn btn-secondary btn-small" data-page="${page + 1}" ${page >= pages ? "disabled" : ""}>Next</button>` : "";
+    };
+    bindFilters(draw);
+    $("#lib-pager").addEventListener("click", e => {
+      const b = e.target.closest("[data-page]"); if (!b) return;
+      const p = parseHash().params; p.set("page", b.dataset.page); setQuery(p); draw(); main.scrollIntoView();
+    });
+    draw();
+  }
+  function bindFilters(draw) {
+    const update = el => { const p = parseHash().params; if (el.value) p.set(el.dataset.param, el.value); else p.delete(el.dataset.param); p.delete("page"); setQuery(p); draw(); };
+    const deb = debounce(update, 200);
+    main.querySelectorAll("[data-param]").forEach(el => {
+      el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => (el.tagName === "SELECT" ? update(el) : deb(el)));
+    });
+  }
+
+  /* ---------- Deck ---------- */
+  async function renderDeck({ parts }) {
+    const d = DECKS[parts[1]];
+    if (!d) return renderNotFound();
+    setTitle(d.name);
+    const arc = d.arcId ? ARCS[d.arcId] : null;
+    const open = canOpen(d);
+    main.innerHTML = `
+      <p class="crumbs"><a href="#/library">Deck Library</a>${arc ? ` / <a href="#/arc/${esc(arc.id)}">${esc(arc.name)}</a>` : ""}</p>
+      <div class="deck-head">
+        <div>
+          <h1>${esc(d.name)}</h1>
+          <div class="badges">${tierBadge(d)}<span class="badge">${esc(label("audience", d.audience))}</span><span class="badge">${esc(d.ageRange)}</span><span class="badge">${esc(label("style", d.style))}</span><span class="badge">${esc(label("intensity", d.intensity))} intensity</span><span class="badge">${plural(d.count, "prompt")}</span></div>
+          ${arc ? `<p class="muted">Phase ${esc(d.phase)} of the ${esc(arc.name)} guided arc.</p>` : ""}
+        </div>
+      </div>
+      ${d.contentNote ? `<div class="note"><strong>Content note.</strong> ${esc(d.contentNote)}</div>` : ""}
+      ${open ? `
+        <form class="filters" onsubmit="return false" aria-label="Start a session">
+          <div class="field"><label for="d-n">Cards to draw</label><input type="number" id="d-n" min="1" max="${d.count}" value="${Math.min(10, d.count)}"></div>
+          <div class="check"><input type="checkbox" id="d-shuf" checked><label for="d-shuf">Shuffle</label></div>
+          <button class="btn btn-primary" id="d-run">Start session</button>
+          <button class="btn btn-secondary" data-action="add-plan" data-deck="${esc(d.id)}">Add to planner</button>
+        </form>
+        <h2>All prompts</h2>
+        <div id="d-prompts"><p class="loading">Loading prompts…</p></div>` : lockNote(d)}`;
+    if (!open) return;
+    const P = await loadPrompts();
+    if (parseHash().parts[1] !== d.id) return;
+    const qs = P[d.id] || [];
+    $("#d-prompts").innerHTML = `<ol class="prompts">${qs.map(q => `<li>${esc(q)}</li>`).join("")}</ol>`;
+    $("#d-run").addEventListener("click", () => {
+      const n = Math.max(1, Math.min(qs.length, +$("#d-n").value || 10));
+      const list = $("#d-shuf").checked ? shuffle(qs).slice(0, n) : qs.slice(0, n);
+      Runner.open(list.map(q => ({ q, deck: d.name })), d.name, [{ deckId: d.id, count: n }]);
+    });
+  }
+
+  /* ---------- Search ---------- */
+  async function renderSearch({ params }) {
+    setTitle("Search Prompts");
+    const all = CATALOG.decks;
+    main.innerHTML = `
+      <h1>Search Prompts</h1>
+      <p class="lede">Find a specific question across every deck. All words must match.</p>
+      <form class="filters" role="search" onsubmit="return false">
+        <div class="field grow"><label for="s-q">Search</label><input type="search" id="s-q" data-param="q" value="${esc(params.get("q") || "")}" placeholder="e.g. body, younger self, boundary"></div>
+        ${selectField("s-aud", "Audience", "audience", uniq(all, "audience"), params.get("audience"))}
+        ${selectField("s-int", "Intensity", "intensity", ["light", "moderate", "deep"], params.get("intensity"))}
+        ${selectField("s-tier", "Plan", "tier", ["free", "mid", "premium"], params.get("tier"))}
+      </form>
+      <p class="result-count" id="s-count" aria-live="polite">Loading prompts…</p>
+      <ul class="hits" id="s-hits"></ul>
+      <div class="pager" id="s-more"></div>`;
+    const P = await loadPrompts();
+    if (!SEARCH_INDEX) {
+      SEARCH_INDEX = [];
+      for (const d of all) (P[d.id] || []).forEach((q, i) => SEARCH_INDEX.push({ d, q, l: q.toLowerCase(), i }));
+    }
+    let shown = 50;
+    const draw = () => {
+      const p = parseHash().params;
+      const terms = (p.get("q") || "").toLowerCase().split(/\s+/).filter(Boolean);
+      if (!terms.length) { $("#s-count").textContent = `Search ${fmt(SEARCH_INDEX.length)} prompts.`; $("#s-hits").innerHTML = ""; $("#s-more").innerHTML = ""; return; }
+      let hits = SEARCH_INDEX.filter(x => terms.every(t => x.l.includes(t)));
+      ["audience", "intensity", "tier"].forEach(k => { const v = p.get(k); if (v) hits = hits.filter(x => x.d[k] === v); });
+      $("#s-count").textContent = plural(hits.length, "matching prompt");
+      const re = new RegExp("(" + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+      $("#s-hits").innerHTML = hits.slice(0, shown).map(x => {
+        const open = canOpen(x.d);
+        return `<li><div>${open ? esc(x.q).replace(re, "<mark>$1</mark>") : `<span class="muted">Prompt available on ${esc(label("tier", x.d.tier))}</span>`}</div>
+          <div class="from">From <a href="#/deck/${esc(x.d.id)}">${esc(x.d.name)}</a> · ${tierBadge(x.d)}</div></li>`;
+      }).join("");
+      $("#s-more").innerHTML = hits.length > shown ? `<button class="btn btn-secondary" id="s-more-btn">Show more</button>` : "";
+      const mb = $("#s-more-btn"); if (mb) mb.onclick = () => { shown += 50; draw(); };
+    };
+    bindFilters(() => { shown = 50; draw(); });
+    draw();
+  }
+
+  /* ---------- Categories ---------- */
+  function renderCategories() {
+    setTitle("Categories");
+    const st = standalone();
+    const group = k => { const m = {}; st.forEach(d => { m[d[k]] = (m[d[k]] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+    main.innerHTML = `
+      <h1>Categories</h1>
+      <p class="lede">Browse by clinical style or by who the deck is for.</p>
+      <h2>Clinical style</h2>
+      <div class="grid">${group("style").map(([k, n]) => `<article class="tile"><h3><a class="stretch" href="#/library?style=${esc(k)}">${esc(label("style", k))}</a></h3><p class="meta">${esc(STYLE_BLURB[k] || "")}</p><div class="meta">${plural(n, "deck")}</div></article>`).join("")}</div>
+      <h2>Audience</h2>
+      <div class="grid">${group("audience").map(([k, n]) => `<article class="tile"><h3><a class="stretch" href="#/library?audience=${esc(k)}">${esc(label("audience", k))}</a></h3><div class="meta">${plural(n, "deck")}</div></article>`).join("")}</div>
+      <h2>Intensity</h2>
+      <div class="grid">${["light", "moderate", "deep"].map(k => `<article class="tile"><h3><a class="stretch" href="#/library?intensity=${k}">${label("intensity", k)}</a></h3><div class="meta">${plural(st.filter(d => d.intensity === k).length, "deck")}</div></article>`).join("")}</div>`;
+  }
+
+  /* ---------- Guided ---------- */
+  function renderGuided({ params }) {
+    setTitle("Guided Decks");
+    main.innerHTML = `
+      <h1>Guided Decks</h1>
+      <p class="lede">Each guided arc moves through phases in order, from opening up a theme to carrying the work forward. Run one phase per session or draw a few cards from every phase.</p>
+      <form class="filters" role="search" onsubmit="return false">
+        <div class="field grow"><label for="g-q">Arc name</label><input type="search" id="g-q" data-param="q" value="${esc(params.get("q") || "")}" placeholder="e.g. grief, anxiety, ACT"></div>
+        ${selectField("g-aud", "Audience", "audience", uniq(CATALOG.arcs, "audience"), params.get("audience"))}
+        ${selectField("g-tier", "Plan", "tier", ["free", "mid", "premium"], params.get("tier"))}
+      </form>
+      <p class="result-count" id="g-count" aria-live="polite"></p>
+      <div class="grid" id="g-grid"></div>`;
+    const draw = () => {
+      const p = parseHash().params, q = (p.get("q") || "").toLowerCase().trim();
+      let list = CATALOG.arcs;
+      if (q) list = list.filter(a => a.name.toLowerCase().includes(q));
+      ["audience", "tier"].forEach(k => { const v = p.get(k); if (v) list = list.filter(a => a[k] === v); });
+      $("#g-count").textContent = plural(list.length, "guided arc");
+      $("#g-grid").innerHTML = list.map(arcTile).join("") || `<div class="empty">No arcs match.</div>`;
+    };
+    bindFilters(draw); draw();
+  }
+  function renderArc({ parts }) {
+    const a = ARCS[parts[1]];
+    if (!a) return renderNotFound();
+    setTitle(a.name);
+    const decks = a.decks.map(id => DECKS[id]), open = canOpen(a);
+    const notes = [...new Set(decks.map(d => d.contentNote).filter(Boolean))];
+    main.innerHTML = `
+      <p class="crumbs"><a href="#/guided">Guided Decks</a></p>
+      <h1>${esc(a.name)}</h1>
+      <div class="badges">${tierBadge(a)}<span class="badge">${esc(label("audience", a.audience))}</span><span class="badge">${plural(decks.length, "phase")}</span></div>
+      ${notes.map(n => `<div class="note"><strong>Content note.</strong> ${esc(n)}</div>`).join("")}
+      ${open ? `<form class="filters" onsubmit="return false" aria-label="Run the full arc">
+          <div class="field"><label for="a-n">Cards per phase</label><input type="number" id="a-n" min="1" max="50" value="3"></div>
+          <button class="btn btn-primary" id="a-run">Run full arc</button>
+          <button class="btn btn-secondary" id="a-plan">Send all phases to planner</button>
+        </form>` : lockNote(a)}
+      <h2>Phases</h2>
+      <ol class="phases">${decks.map(d => `<li><h3><a href="#/deck/${esc(d.id)}">${esc(d.name)}</a></h3>
+        <div class="meta muted">${plural(d.count, "prompt")} · ${esc(label("intensity", d.intensity))} intensity</div>
+        ${open ? `<div class="actions" style="margin:.5rem 0 0"><button class="btn btn-secondary btn-small" data-action="run-deck" data-deck="${esc(d.id)}">Run this phase</button></div>` : ""}</li>`).join("")}</ol>`;
+    if (!open) return;
+    $("#a-run").onclick = async () => {
+      const n = Math.max(1, +$("#a-n").value || 3);
+      const items = decks.map(d => ({ deckId: d.id, count: n }));
+      Runner.open(await buildCards(items, "ordered"), a.name, items);
+    };
+    $("#a-plan").onclick = () => {
+      const n = Math.max(1, +$("#a-n").value || 3);
+      store.set("planMode", "ordered");
+      setPlan(decks.map(d => ({ deckId: d.id, count: n })));
+      location.hash = "#/planner";
+    };
+  }
+
+  /* ---------- Therapist practice ---------- */
+  function renderTherapist() {
+    setTitle("Therapist Practice");
+    const list = CATALOG.decks.filter(d => d.collection === "therapist");
+    main.innerHTML = `
+      <h1>Therapist Practice</h1>
+      <p class="lede">Decks for clinicians: supervision, consultation groups, peer reflection, and your own practice. Use them to think through ethics, bias, rupture and repair, and sustainability.</p>
+      <div class="grid">${list.map(d => deckTile(d)).join("")}</div>`;
+  }
+
+  /* ---------- Planner ---------- */
+  async function buildCards(items, mode) {
+    const P = await loadPrompts();
+    let cards = [];
+    items.forEach(it => {
+      const d = DECKS[it.deckId]; if (!d || !canOpen(d)) return;
+      shuffle(P[d.id] || []).slice(0, it.count).forEach(q => cards.push({ q, deck: d.name }));
+    });
+    return mode === "mixed" ? shuffle(cards) : cards;
+  }
+  function renderPlanner() {
+    setTitle("Session Planner");
+    const plan = getPlan(), mode = store.get("planMode", "mixed");
+    const total = plan.reduce((s, x) => s + (+x.count || 0), 0);
+    main.innerHTML = `
+      <h1>Session Planner</h1>
+      <p class="lede">Combine decks, choose how many cards to draw from each, then run the session or save it for later.</p>
+      <div class="picker">
+        <div class="field"><label for="p-find">Add a deck</label><input type="search" id="p-find" placeholder="Type a deck or arc name" autocomplete="off" aria-controls="p-results"></div>
+        <ul class="picker-results" id="p-results" hidden></ul>
+      </div>
+      <h2>In this session</h2>
+      ${plan.length ? `<ul class="plan-list">${plan.map((x, i) => {
+        const d = DECKS[x.deckId]; if (!d) return "";
+        return `<li><span class="name"><a href="#/deck/${esc(d.id)}">${esc(d.name)}</a> ${tierBadge(d)}</span>
+          <label class="check" for="pc-${i}">Cards <input type="number" id="pc-${i}" data-idx="${i}" min="1" max="${d.count}" value="${esc(x.count)}"></label>
+          <button class="btn btn-ghost btn-small" data-move="${i}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(d.name)} up">↑</button>
+          <button class="btn btn-ghost btn-small" data-move="${i}" data-dir="1" ${i === plan.length - 1 ? "disabled" : ""} aria-label="Move ${esc(d.name)} down">↓</button>
+          <button class="btn btn-ghost btn-small" data-remove="${i}" aria-label="Remove ${esc(d.name)}">Remove</button></li>`;
+      }).join("")}</ul>
+      <form class="filters" onsubmit="return false">
+        <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Card order</legend>
+          <div class="check"><input type="radio" name="pm" id="pm-mixed" value="mixed" ${mode === "mixed" ? "checked" : ""}><label for="pm-mixed">Mix all decks together</label></div>
+          <div class="check"><input type="radio" name="pm" id="pm-ord" value="ordered" ${mode === "ordered" ? "checked" : ""}><label for="pm-ord">Keep deck order</label></div>
+        </fieldset>
+        <p class="muted" style="margin:0 0 0 auto">${plural(total, "card")} total</p>
+      </form>
+      <div class="actions">
+        <button class="btn btn-primary" id="p-run">Start session</button>
+        <span class="field" style="flex-direction:row;align-items:center;gap:.4rem"><label for="p-name" class="visually-hidden">Session name</label><input type="text" id="p-name" placeholder="Session name" maxlength="120" aria-describedby="p-name-note"><button class="btn btn-secondary" id="p-save">Save session</button></span>
+        <button class="btn btn-ghost" id="p-clear">Clear planner</button>
+      </div>
+      <p class="muted" id="p-name-note">Name sessions by theme or date. Leave out client names and initials.</p>` : `<div class="empty">No decks yet. Add one above, or use “+ Planner” in the Deck Library.</div>`}`;
+
+    const find = $("#p-find"), results = $("#p-results");
+    const showResults = () => {
+      const q = find.value.toLowerCase().trim();
+      if (q.length < 2) { results.hidden = true; return; }
+      const hits = CATALOG.decks.filter(d => d.name.toLowerCase().includes(q)).slice(0, 25);
+      results.innerHTML = hits.length ? hits.map(d => `<li><button type="button" data-pick="${esc(d.id)}">${esc(d.name)} <span class="muted">· ${plural(d.count, "prompt")} · ${esc(label("tier", d.tier))}</span></button></li>`).join("") : `<li class="muted" style="padding:.5em">No matches</li>`;
+      results.hidden = false;
+    };
+    find.addEventListener("input", debounce(showResults, 120));
+    find.addEventListener("keydown", e => { if (e.key === "ArrowDown") { const b = $("button", results); if (b) { e.preventDefault(); b.focus(); } } });
+    results.addEventListener("keydown", e => {
+      const bs = [...results.querySelectorAll("button")], i = bs.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" && i < bs.length - 1) { e.preventDefault(); bs[i + 1].focus(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); (i > 0 ? bs[i - 1] : find).focus(); }
+      if (e.key === "Escape") { results.hidden = true; find.focus(); }
+    });
+    results.addEventListener("click", e => {
+      const b = e.target.closest("[data-pick]"); if (!b) return;
+      const d = DECKS[b.dataset.pick];
+      if (!canOpen(d)) { toast(d.name + " is on " + label("tier", d.tier)); return; }
+      addToPlan(d.id, Math.min(5, d.count)); renderPlanner(); $("#p-find").focus();
+    });
+    if (!plan.length) return;
+    main.querySelectorAll("[data-idx]").forEach(inp => inp.addEventListener("change", () => {
+      const p = getPlan(), d = DECKS[p[inp.dataset.idx].deckId];
+      p[inp.dataset.idx].count = Math.max(1, Math.min(d.count, +inp.value || 1)); setPlan(p); renderPlanner();
+    }));
+    main.querySelectorAll("[data-remove]").forEach(b => b.onclick = () => { const p = getPlan(); p.splice(+b.dataset.remove, 1); setPlan(p); renderPlanner(); });
+    main.querySelectorAll("[data-move]").forEach(b => b.onclick = () => {
+      const p = getPlan(), i = +b.dataset.move, j = i + +b.dataset.dir; [p[i], p[j]] = [p[j], p[i]]; setPlan(p); renderPlanner();
+    });
+    main.querySelectorAll('input[name="pm"]').forEach(r => r.onchange = () => store.set("planMode", r.value));
+    $("#p-run").onclick = async () => Runner.open(await buildCards(getPlan(), store.get("planMode", "mixed")), "Planned session", getPlan());
+    $("#p-save").onclick = async () => {
+      const name = $("#p-name").value.trim() || "Session " + new Date().toLocaleDateString();
+      const btn = $("#p-save"); btn.disabled = true;
+      try { await Data.addSaved({ name, items: getPlan(), mode: store.get("planMode", "mixed") }); $("#p-name").value = ""; toast("Saved “" + name + "”"); }
+      catch (e) { /* toast already shown */ }
+      btn.disabled = false;
+    };
+    $("#p-clear").onclick = async () => { if (await ask("Clear every deck from the planner?", "Clear")) { setPlan([]); renderPlanner(); } };
+  }
+
+  /* ---------- Saved ---------- */
+  function whereNote() {
+    if (Data.remote) return `<p class="muted">Saved to your account and available on any device you sign in on.</p>`;
+    if (Auth.enabled) return `<p class="muted">Saved in this browser only. <a href="#/account">Sign in</a> to keep it with your account.</p>`;
+    return `<p class="muted">Saved in this browser only.</p>`;
+  }
+  async function renderSaved() {
+    setTitle("Saved Sessions");
+    main.innerHTML = `<h1>Saved Sessions</h1><p class="lede">Session plans you saved from the planner. Each run draws a fresh random set from the same decks.</p>${whereNote()}<div id="sv"><p class="loading">Loading…</p></div>`;
+    let saved;
+    try { saved = await Data.listSaved(); } catch (e) { $("#sv").innerHTML = `<div class="empty">Couldn't load saved sessions.</div>`; return; }
+    if (parseHash().parts[0] !== "saved") return;
+    $("#sv").innerHTML = saved.length ? `<table class="simple"><thead><tr><th scope="col">Session</th><th scope="col">Decks</th><th scope="col">Cards</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+        ${saved.map(s => `<tr><td><strong>${esc(s.name)}</strong><br><span class="muted">${new Date(s.created).toLocaleDateString()}</span></td>
+          <td>${s.items.map(it => DECKS[it.deckId] ? esc(DECKS[it.deckId].name) : "").filter(Boolean).join(", ")}</td>
+          <td>${s.items.reduce((a, b) => a + (+b.count || 0), 0)}</td>
+          <td><div class="actions" style="margin:0"><button class="btn btn-primary btn-small" data-run="${esc(s.id)}">Run</button><button class="btn btn-secondary btn-small" data-edit="${esc(s.id)}">Edit in planner</button><button class="btn btn-ghost btn-small" data-del="${esc(s.id)}">Delete</button></div></td></tr>`).join("")}
+      </tbody></table>` : `<div class="empty">Nothing saved yet. Build a session in the <a href="#/planner">Session Planner</a> and choose “Save session.”</div>`;
+    const find = id => saved.find(s => s.id === id);
+    main.querySelectorAll("[data-run]").forEach(b => b.onclick = async () => { const s = find(b.dataset.run); Runner.open(await buildCards(s.items, s.mode), s.name, s.items); });
+    main.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { const s = find(b.dataset.edit); setPlan(s.items.slice()); store.set("planMode", s.mode); location.hash = "#/planner"; });
+    main.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+      if (!(await ask("Delete this saved session?", "Delete"))) return;
+      try { await Data.deleteSaved(b.dataset.del); renderSaved(); } catch (e) { /* toast shown */ }
+    });
+  }
+
+  /* ---------- History ---------- */
+  async function renderHistory() {
+    setTitle("Session History");
+    main.innerHTML = `<h1>Session History</h1><p class="lede">A log of sessions you ran: when, which decks, and how many cards you went through. No prompts or notes are stored.</p>${whereNote()}<div id="hv"><p class="loading">Loading…</p></div>`;
+    let h;
+    try { h = await Data.listHistory(); } catch (e) { $("#hv").innerHTML = `<div class="empty">Couldn't load history.</div>`; return; }
+    if (parseHash().parts[0] !== "history") return;
+    $("#hv").innerHTML = h.length ? `<table class="simple"><thead><tr><th scope="col">When</th><th scope="col">Session</th><th scope="col">Cards seen</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+        ${h.map((x, i) => `<tr><td>${new Date(x.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</td><td><strong>${esc(x.title)}</strong><br><span class="muted">${esc((x.decks || []).join(", "))}</span></td><td>${x.seen} of ${x.total}</td>
+          <td><button class="btn btn-secondary btn-small" data-again="${i}">Run again</button></td></tr>`).join("")}
+      </tbody></table>
+      <div class="actions"><button class="btn btn-ghost" id="h-clear">Clear history</button></div>` : `<div class="empty">No sessions yet.</div>`;
+    main.querySelectorAll("[data-again]").forEach(b => b.onclick = async () => { const x = h[+b.dataset.again]; Runner.open(await buildCards(x.items, "mixed"), x.title, x.items); });
+    const c = $("#h-clear"); if (c) c.onclick = async () => {
+      if (!(await ask("Clear all session history?", "Clear"))) return;
+      try { await Data.clearHistory(); renderHistory(); } catch (e) { /* toast shown */ }
+    };
+  }
+
+  /* ---------- Pricing ---------- */
+  function renderPricing() {
+    setTitle("Pricing");
+    const counts = t => ({ decks: standalone().filter(d => TIER_RANK[d.tier] <= TIER_RANK[t]).length, arcs: CATALOG.arcs.filter(a => TIER_RANK[a.tier] <= TIER_RANK[t]).length });
+    main.innerHTML = `
+      <h1>Pricing</h1>
+      <p class="lede">Browse the full library on any plan. Your plan sets which decks you can open and run.</p>
+      <div class="plans">${CFG.plans.map(p => {
+        const c = counts(p.id), link = CFG.checkoutLinks[p.id];
+        return `<section class="plan${p.id === "premium" ? " featured" : ""}" aria-labelledby="plan-${p.id}">
+          <h2 id="plan-${p.id}" style="margin:0">${esc(p.name)}</h2>
+          <div class="price">${esc(p.price)}<small>${esc(p.period)}</small></div>
+          <p class="muted">${esc(p.blurb)}</p>
+          <ul><li>${p.id === "premium" ? "Every deck" : plural(c.decks, "deck")}</li><li>${p.id === "premium" ? "Every guided arc" : plural(c.arcs, "guided arc")}</li><li>Session Planner and in-room runner</li>${p.trial ? "<li>7-day free trial</li>" : ""}</ul>
+          ${p.id === "free" ? `<a class="btn btn-secondary" href="#/library">Start browsing</a>` : link ? `<a class="btn btn-primary" href="${esc(link)}" rel="noopener">Start free trial</a>` : `<button class="btn btn-primary" disabled>Coming soon</button>`}
+        </section>`;
+      }).join("")}</div>`;
+  }
+
+  /* ---------- Account ---------- */
+  function renderAccount() {
+    setTitle("Account");
+    const t = currentTier();
+    const planName = id => (CFG.plans.find(p => p.id === id) || {}).name || id;
+    let top;
+    if (!Auth.enabled) {
+      top = `<p class="lede">Accounts aren't connected yet. Everything you save stays in this browser.</p>`;
+    } else if (!Auth.user) {
+      top = `<p class="lede">Sign in to keep saved sessions and history with you on any device. No password needed: we email you a one-time sign-in link.</p>
+        <form class="filters" id="acc-form" novalidate>
+          <div class="field grow"><label for="acc-email">Email</label><input type="email" id="acc-email" autocomplete="email" required inputmode="email" aria-describedby="acc-msg"></div>
+          <button class="btn btn-primary" id="acc-send" type="submit">Email me a sign-in link</button>
+        </form>
+        <p id="acc-msg" role="status" aria-live="polite"></p>
+        <p class="muted">Open the link in this same browser. Links expire after a short time; if one doesn't work, request a new one.</p>`;
+    } else {
+      top = `<p class="lede">Signed in as <strong>${esc(Auth.user.email)}</strong>.</p>
+        <p>Plan: <strong>${esc(planName(Auth.profile ? Auth.profile.tier : "free"))}</strong></p>
+        <div class="actions"><button class="btn btn-secondary" id="acc-out">Sign out</button></div>`;
+    }
+    main.innerHTML = `
+      <h1>Account</h1>
+      ${top}
+      ${CFG.enforceTiers ? "" : `
+      <h2>Plan preview</h2>
+      <p>Subscriptions aren't connected yet, so every deck is open. Preview the site the way each plan will see it.</p>
+      <form class="filters" onsubmit="return false">
+        <div class="field"><label for="acc-tier">Preview as</label><select id="acc-tier">
+          ${CFG.plans.map(p => `<option value="${p.id}"${p.id === t ? " selected" : ""}>${esc(p.name)}</option>`).join("")}
+        </select></div>
+      </form>`}
+      <h2>Your data</h2>
+      <p>${Data.remote ? "Saved sessions and history are stored in your account. Display settings and the current planner stay in this browser." : "Saved sessions, history, and display settings are stored in this browser only."}</p>
+      <div class="actions"><button class="btn btn-secondary" id="acc-export">Download my data</button>${Data.remote ? "" : `<button class="btn btn-ghost" id="acc-wipe">Erase data on this device</button>`}</div>
+      ${Data.remote ? `<p class="muted">To delete your account and everything in it, email <a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>.</p>` : ""}`;
+    const s = $("#acc-tier"); if (s) s.onchange = () => { store.set("previewTier", s.value); toast("Previewing as " + label("tier", s.value)); };
+    const form = $("#acc-form");
+    if (form) form.addEventListener("submit", async e => {
+      e.preventDefault();
+      const email = $("#acc-email").value.trim(), msg = $("#acc-msg"), btn = $("#acc-send");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = "Enter a valid email address."; $("#acc-email").focus(); return; }
+      btn.disabled = true; msg.textContent = "Sending…";
+      const { error } = await Auth.sendLink(email);
+      btn.disabled = false;
+      msg.textContent = error ? "Couldn't send the link: " + error.message : "Check your email for a sign-in link from TherapyDecks. It may take a minute, and it can land in spam.";
+    });
+    const out = $("#acc-out"); if (out) out.onclick = async () => { await Auth.signOut(); toast("Signed out"); renderAccount(); };
+    $("#acc-export").onclick = async () => {
+      let saved = [], history = [];
+      try { saved = await Data.listSaved(); history = await Data.listHistory(); } catch (e) { return; }
+      const data = { account: Auth.user ? Auth.user.email : null, plan: getPlan(), saved, history, prefs: store.get("prefs", {}) };
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      a.download = "therapydecks-my-data.json"; a.click(); URL.revokeObjectURL(a.href);
+    };
+    const wipe = $("#acc-wipe"); if (wipe) wipe.onclick = async () => {
+      if (!(await ask("Erase saved sessions, history, planner, and settings on this device?", "Erase"))) return;
+      ["plan", "saved", "history", "prefs", "previewTier", "planMode"].forEach(k => { try { localStorage.removeItem("td." + k); } catch (e) { /* ignore */ } });
+      applyPrefs(); updatePlannerCount(); renderAccount(); toast("Erased");
+    };
+  }
+
+  /* ---------- About / Contact / 404 ---------- */
+  function renderAbout() {
+    setTitle("About");
+    main.innerHTML = `
+      <h1>About TherapyDecks</h1>
+      <p class="lede">TherapyDecks is a digital library of therapeutic question card decks for clinicians, counselors, educators, and facilitators.</p>
+      <p>Each deck is a bank of reflective prompts written to stand on its own: every card makes sense without the one before it, so you can shuffle, mix decks, or pull a single question mid-session. Guided arcs add structure, moving through a theme in phases.</p>
+      <p>TherapyDecks was built by Cort Craven. The site is designed to work with a keyboard, a screen reader, larger text, and reduced motion.</p>
+      <h2>Using prompts responsibly</h2>
+      <p>Prompts are for general reflection. They are not assessment, diagnosis, or treatment, and they do not replace clinical judgment. Review a deck before using it with a client, especially decks marked with a content note or deep intensity, and offer choice about which questions to answer.</p>`;
+  }
+  function renderContact() {
+    setTitle("Contact");
+    main.innerHTML = `
+      <h1>Contact</h1>
+      <p class="lede">Questions, deck requests, or feedback on a prompt?</p>
+      <p>Email <a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>.</p>
+      <p class="muted">TherapyDecks is not a crisis service. If you are in crisis in the US, call or text 988.</p>`;
+  }
+  function renderNotFound() {
+    setTitle("Not found");
+    main.innerHTML = `<h1>Page not found</h1><p><a href="#/">Go to the home page</a> or <a href="#/library">browse the library</a>.</p>`;
+  }
+
+  /* ---------- Runner ---------- */
+  const Runner = (() => {
+    const el = $("#runner");
+    let cards = [], i = 0, title = "", items = [], hidden = false, returnFocus = null, maxSeen = 0;
+    function open(list, t, its) {
+      if (!list.length) { toast("No cards to draw. Check your plan or deck access."); return; }
+      cards = list; i = 0; title = t; items = its || []; hidden = false; maxSeen = 1;
+      returnFocus = document.activeElement;
+      el.hidden = false; document.body.style.overflow = "hidden";
+      render(true);
+      document.addEventListener("keydown", onKey);
+    }
+    function close() {
+      logHistory();
+      el.hidden = true; document.body.style.overflow = "";
+      document.removeEventListener("keydown", onKey);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      if (returnFocus && returnFocus.focus) returnFocus.focus();
+    }
+    function logHistory() {
+      if (!cards.length) return;
+      const decks = [...new Set(cards.map(c => c.deck))];
+      Data.addHistory({ at: Date.now(), title, decks, items, seen: Math.min(maxSeen, cards.length), total: cards.length }).catch(() => {});
+      cards = [];
+    }
+    function go(n) { i = Math.max(0, Math.min(cards.length, n)); hidden = false; maxSeen = Math.max(maxSeen, Math.min(i + 1, cards.length)); render(true); }
+    function render(enter) {
+      const done = i >= cards.length, c = cards[i];
+      el.innerHTML = `
+        <div class="runner-top">
+          <strong>${esc(title)}</strong><span class="spacer"></span>
+          <span aria-live="polite">${done ? "Finished" : `Card ${i + 1} of ${cards.length}`}</span>
+          <button class="rbtn" data-r="fs">${document.fullscreenElement ? "Exit full screen" : "Full screen"}</button>
+          <button class="rbtn" data-r="close">End session</button>
+        </div>
+        <div class="runner-stage">
+          ${done ? `<div class="runner-done"><h2>That's the last card.</h2><div class="runner-controls"><button class="rbtn" data-r="prev">Back to last card</button><button class="rbtn primary" data-r="close">End session</button></div></div>`
+          : `<div class="rcard${enter ? " enter" : ""}${hidden ? " dim" : ""}" aria-live="polite">
+              <p class="q">${hidden ? "Card hidden" : esc(c.q)}</p>
+              <div class="src">${esc(c.deck)}</div></div>`}
+        </div>
+        ${done ? "" : `<div class="runner-controls">
+          <button class="rbtn" data-r="prev" ${i === 0 ? "disabled" : ""}>Previous</button>
+          <button class="rbtn" data-r="hide" aria-pressed="${hidden}">${hidden ? "Show card" : "Hide card"}</button>
+          <button class="rbtn primary" data-r="next">${i === cards.length - 1 ? "Finish" : "Next card"}</button>
+        </div>
+        <p class="hint">Keyboard: → or Space for next, ← for previous, H to hide, Esc to end.</p>`}`;
+      const f = el.querySelector('[data-r="next"]') || el.querySelector('[data-r="close"]:last-of-type');
+      if (f) f.focus({ preventScroll: true });
+    }
+    function onKey(e) {
+      if (el.hidden) return;
+      if (e.key === "Escape") { e.preventDefault(); close(); }
+      else if ((e.key === "ArrowRight" || e.key === " ") && i < cards.length) { e.preventDefault(); go(i + 1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); go(i - 1); }
+      else if (e.key.toLowerCase() === "h" && i < cards.length) { hidden = !hidden; render(false); }
+      else if (e.key === "Tab") { // keep focus inside the dialog
+        const f = [...el.querySelectorAll("button:not([disabled])")]; if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    }
+    el.addEventListener("click", e => {
+      const b = e.target.closest("[data-r]"); if (!b) return;
+      const a = b.dataset.r;
+      if (a === "next") go(i + 1);
+      else if (a === "prev") go(i - 1);
+      else if (a === "hide") { hidden = !hidden; render(false); }
+      else if (a === "close") close();
+      else if (a === "fs") {
+        const p = document.fullscreenElement ? document.exitFullscreen() : (el.requestFullscreen ? el.requestFullscreen() : null);
+        if (p && p.then) p.then(() => render(false)).catch(() => toast("Full screen isn't available here"));
+      }
+    });
+    return { open };
+  })();
+
+  /* ---------- Global events ---------- */
+  main.addEventListener("click", async e => {
+    const b = e.target.closest("[data-action]"); if (!b) return;
+    const d = DECKS[b.dataset.deck];
+    if (b.dataset.action === "add-plan") {
+      if (!canOpen(d)) { toast(d.name + " is on " + label("tier", d.tier)); return; }
+      addToPlan(d.id, Math.min(5, d.count));
+    }
+    if (b.dataset.action === "run-deck") {
+      const items = [{ deckId: d.id, count: d.count }];
+      Runner.open(await buildCards(items, "ordered"), d.name, items);
+    }
+  });
+  $("#pref-theme").onclick = () => togglePref("light");
+  $("#pref-text").onclick = () => togglePref("large");
+  $(".nav-toggle").onclick = e => { const n = $("#site-nav"), o = !n.classList.contains("open"); n.classList.toggle("open", o); e.currentTarget.setAttribute("aria-expanded", String(o)); };
+  window.addEventListener("hashchange", route);
+
+  applyPrefs();
+  updatePlannerCount();
+  Promise.all([loadCatalog(), Auth.init()]).then(route).catch(() => { main.innerHTML = `<h1>Something went wrong</h1><p>The deck catalog didn't load. Refresh the page to try again.</p>`; });
+})();
