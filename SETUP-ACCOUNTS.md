@@ -76,3 +76,11 @@ Free Supabase projects pause after a week with no activity, which would stop sig
 - Signed in: saved sessions and history sync across devices. The planner in progress and display settings stay per browser.
 - Signed out: everything saves in the browser, as before.
 - Each person's plan lives in `profiles.tier` (`free`, `mid`, `premium`). People can read their own plan but can't change it. Stripe will set it in the next phase; until then you can change it by hand in **Table Editor > profiles**.
+
+## Subscriptions (Stripe)
+
+Run these in the Supabase SQL editor, in order: `supabase/billing.sql`, `supabase/seed-prompts.sql`, `supabase/grants.sql`.
+`grants.sql` matters: this project does not grant table access automatically, so without it the
+Stripe webhook cannot write plans to `profiles` (it fails with error 42501).
+
+Paid prompts live only in the `deck_prompts` table. `data/prompts.json` holds the free decks only.
