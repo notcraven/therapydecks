@@ -854,6 +854,19 @@
     main.innerHTML = `<article class="legal"><h1>${esc(page.title)}</h1><p class="muted">Last updated ${esc(window.LEGAL_UPDATED)}</p>${page.html}
       <p class="muted legal-more">Also see ${other.map(x => `<a href="#/${x[0]}">${x[1]}</a>`).join(" and ")}.</p></article>`;
   }
+  /* ---------- Copy attribution ---------- */
+  // Copying stays fully available (accessibility tools rely on selection); copied site text gets a source line.
+  document.addEventListener("copy", e => {
+    const t = e.target, tag = t && t.closest ? t.closest("input, textarea, [contenteditable]") : null;
+    if (tag || !e.clipboardData) return;
+    const sel = window.getSelection(); const text = sel ? sel.toString().trim() : "";
+    if (text.length < 15) return;
+    const node = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+    if (!node || !node.closest("#main, #runner")) return;
+    const line = "From TherapyDecks \u00A9 Cort Craven. therapydecks.com";
+    e.clipboardData.setData("text/plain", text + "\n\n" + line);
+    e.preventDefault();
+  });
   function renderNotFound() {
     setTitle("Not found");
     main.innerHTML = `<h1>Page not found</h1><p><a href="#/">Go to the home page</a> or <a href="#/library">browse the library</a>.</p>`;
