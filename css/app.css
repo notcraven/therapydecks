@@ -1,3 +1,11 @@
+/* Self-hosted fonts (SIL Open Font License). */
+@font-face{font-family:"Bangers";font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/bangers-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Nunito";font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/nunito-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Nunito";font-style:normal;font-weight:600;font-display:swap;src:url(../fonts/nunito-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Nunito";font-style:normal;font-weight:700;font-display:swap;src:url(../fonts/nunito-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Nunito";font-style:normal;font-weight:800;font-display:swap;src:url(../fonts/nunito-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"Nunito";font-style:normal;font-weight:900;font-display:swap;src:url(../fonts/nunito-latin-900-normal.woff2) format("woff2")}
+@font-face{font-family:"Nunito";font-style:italic;font-weight:400;font-display:swap;src:url(../fonts/nunito-latin-400-italic.woff2) format("woff2")}
 /* TherapyDecks: pop art theme matched to creativemodecounseling.com */
 :root {
   --teal: #19B8C9;
@@ -291,3 +299,11 @@ dialog.ask p { margin-top: 0; font-weight: 700; }
 .trial-banner { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: center; padding: .55rem 1.25rem; font-weight: 800; }
 .trial-banner p { margin: 0; }
 .trial-banner .btn { box-shadow: 3px 3px 0 var(--ink); }
+
+/* Legal pages */
+.legal { max-width: 46rem; }
+.legal h2 { font-size: 1.5rem; margin-top: 2rem; }
+.legal ul { padding-left: 1.25rem; }
+.legal li { margin: .35rem 0; }
+.legal-more { margin-top: 2.5rem; }
+.site-footer a { color: inherit; }

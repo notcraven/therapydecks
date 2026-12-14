@@ -278,7 +278,8 @@
   const ROUTES = {
     "": renderHome, library: renderLibrary, deck: renderDeck, search: renderSearch, categories: renderCategories,
     guided: renderGuided, arc: renderArc, therapist: renderTherapist, planner: renderPlanner, saved: renderSaved,
-    history: renderHistory, pricing: renderPricing, account: renderAccount, about: renderAbout, contact: renderContact
+    history: renderHistory, pricing: renderPricing, account: renderAccount, about: renderAbout, contact: renderContact,
+    terms: renderLegal, privacy: renderLegal, refunds: renderLegal
   };
   let lastPath = null;
   function route() {
@@ -740,7 +741,8 @@
           ${button(plan)}
         </section>`;
       }).join("")}</div>
-      ${subscribed ? `<p class="muted" style="margin-top:1.5rem">Change plans, update your card, or cancel from <a href="#/account">your account</a>.</p>` : ""}`;
+      ${subscribed ? `<p class="muted" style="margin-top:1.5rem">Change plans, update your card, or cancel from <a href="#/account">your account</a>.</p>` : ""}
+      <p class="muted" style="margin-top:1rem">Subscriptions renew monthly until canceled. See the <a href="#/terms">Terms</a> and <a href="#/refunds">Refund Policy</a>.</p>`;
     main.querySelectorAll("[data-plan]").forEach(a => a.addEventListener("click", () => { store.set("wantPlan", a.dataset.plan); toast("Sign in first, then you'll go straight to checkout."); }));
     main.querySelectorAll("[data-checkout]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "Opening checkout…"; Auth.billing({ plan: b.dataset.checkout }).finally(() => { b.disabled = false; }); });
     main.querySelectorAll("[data-manage]").forEach(b => b.onclick = () => Auth.billing({ action: "portal" }));
@@ -761,6 +763,7 @@
           <button class="btn btn-primary" id="acc-send" type="submit">Email me a sign-in link</button>
         </form>
         <p id="acc-msg" role="status" aria-live="polite"></p>
+        <p class="muted">By signing in, you agree to the <a href="#/terms">Terms of Service</a> and <a href="#/privacy">Privacy Policy</a>.</p>
         <p class="muted">Open the link in this same browser. Links expire after a short time; if one doesn't work, request a new one.</p>`;
     } else {
       const p = Auth.profile || { tier: "free" };
@@ -842,6 +845,14 @@
       <p class="lede">Questions, deck requests, or feedback on a prompt?</p>
       <p>Email <a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>.</p>
       <p class="muted">TherapyDecks is not a crisis service. If you are in crisis in the US, call or text 988.</p>`;
+  }
+  function renderLegal(r) {
+    const page = (window.LEGAL || {})[r.parts[0]];
+    if (!page) return renderNotFound();
+    setTitle(page.title);
+    const other = [["terms", "Terms of Service"], ["privacy", "Privacy Policy"], ["refunds", "Refund Policy"]].filter(x => x[0] !== r.parts[0]);
+    main.innerHTML = `<article class="legal"><h1>${esc(page.title)}</h1><p class="muted">Last updated ${esc(window.LEGAL_UPDATED)}</p>${page.html}
+      <p class="muted legal-more">Also see ${other.map(x => `<a href="#/${x[0]}">${x[1]}</a>`).join(" and ")}.</p></article>`;
   }
   function renderNotFound() {
     setTitle("Not found");
