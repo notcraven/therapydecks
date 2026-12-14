@@ -775,7 +775,7 @@
           <div><span class="field"><span class="label">Your plan</span></span> <strong style="font-size:1.3em">${esc(planName(p.tier))}</strong></div>
           ${status ? `<p style="margin:0">${esc(status)}</p>` : ""}
           <div class="actions" style="margin:.4rem 0 0">
-            ${p.comp ? "" : p.stripe_customer_id ? `<button class="btn btn-primary" id="acc-billing">${p.needs_card ? "Add a card" : "Manage subscription"}</button>` : `<a class="btn btn-primary" href="#/pricing">${p.trial_used ? "See plans" : "Start a free trial"}</a>`}
+            ${p.comp ? "" : p.stripe_customer_id ? (p.needs_card ? `<button class="btn btn-primary acc-billing">Add a card</button> <button class="btn btn-secondary acc-billing">Change or cancel plan</button>` : `<button class="btn btn-primary acc-billing">Manage subscription</button>`) : `<a class="btn btn-primary" href="#/pricing">${p.trial_used ? "See plans" : "Start a free trial"}</a>`}
             <button class="btn btn-ghost" id="acc-out">Sign out</button>
           </div>
         </div>`;
@@ -806,7 +806,7 @@
       btn.disabled = false;
       msg.textContent = error ? "Couldn't send the link: " + error.message : "Check your email for a sign-in link from TherapyDecks. It may take a minute, and it can land in spam.";
     });
-    const bill = $("#acc-billing"); if (bill) bill.onclick = () => Auth.billing({ action: "portal" });
+    main.querySelectorAll(".acc-billing").forEach(b => b.onclick = () => Auth.billing({ action: "portal" }));
     const want = store.get("wantPlan", null);
     if (want && Auth.user && CFG.enforceTiers) { store.set("wantPlan", null); Auth.billing({ plan: want }); }
     const out = $("#acc-out"); if (out) out.onclick = async () => { await Auth.signOut(); toast("Signed out"); renderAccount(); };

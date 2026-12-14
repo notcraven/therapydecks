@@ -25,7 +25,10 @@ async function userIdFor(customerId: string, hint?: string | null) {
   return data?.id ?? null;
 }
 
-async function syncSubscription(sub: Stripe.Subscription, deleted = false) {
+// Event payloads can arrive late or out of order (Stripe retries), so always read the current state.
+async function syncSubscription(subOrId: Stripe.Subscription | string) {
+  const sub = await stripe.subscriptions.retrieve(typeof subOrId === "string" ? subOrId : subOrId.id);
+  const deleted = sub.status === "canceled";
   const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
   const userId = await userIdFor(customerId, sub.metadata?.user_id);
   if (!userId) { console.warn("No profile for customer", customerId); return; }
@@ -73,7 +76,7 @@ Deno.serve(async (req) => {
         if (userId && s.customer) {
           await admin.from("profiles").update({ stripe_customer_id: s.customer as string }).eq("id", userId);
         }
-        if (s.subscription) await syncSubscription(await stripe.subscriptions.retrieve(s.subscription as string));
+        if (s.subscription) await syncSubscription(s.subscription as string);
         break;
       }
       case "customer.subscription.created":
@@ -83,7 +86,7 @@ Deno.serve(async (req) => {
         await syncSubscription(event.data.object as Stripe.Subscription);
         break;
       case "customer.subscription.deleted":
-        await syncSubscription(event.data.object as Stripe.Subscription, true);
+        await syncSubscription(event.data.object as Stripe.Subscription);
         break;
       case "customer.updated": {
         // A card added in the billing portal shows up here.
