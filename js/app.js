@@ -249,6 +249,8 @@
       const match = target === first || (first === "/deck" && target === "/library") || (first === "/arc" && target === "/guided");
       if (match) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
+    document.querySelectorAll(".menu").forEach(m => { const b = m.querySelector(".menu-btn"); if (b) b.classList.toggle("has-current", !!m.querySelector('a[aria-current="page"]')); });
+    closeMenus();
     $("#site-nav").classList.remove("open"); $(".nav-toggle").setAttribute("aria-expanded", "false");
     const changedPage = r.path !== lastPath; lastPath = r.path;
     fn(r);
@@ -867,6 +869,23 @@
   });
   $("#pref-theme").onclick = () => togglePref("light");
   $("#pref-text").onclick = () => togglePref("large");
+  // Dropdown menus (More, Display): click to open, Escape or outside click to close.
+  function closeMenus(except) {
+    document.querySelectorAll(".menu-btn[aria-expanded='true']").forEach(b => { if (b !== except) b.setAttribute("aria-expanded", "false"); });
+  }
+  document.querySelectorAll(".menu-btn").forEach(b => b.addEventListener("click", e => {
+    e.stopPropagation();
+    const open = b.getAttribute("aria-expanded") !== "true";
+    closeMenus(b); b.setAttribute("aria-expanded", String(open));
+    if (open) { const first = b.nextElementSibling.querySelector("a, button"); if (first) first.focus(); }
+  }));
+  document.addEventListener("click", e => { if (!e.target.closest(".menu")) closeMenus(); });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    const open = document.querySelector(".menu-btn[aria-expanded='true']");
+    if (open) { e.preventDefault(); closeMenus(); open.focus(); }
+  });
+  document.addEventListener("focusin", e => { if (!e.target.closest(".menu")) closeMenus(); });
   $(".nav-toggle").onclick = e => { const n = $("#site-nav"), o = !n.classList.contains("open"); n.classList.toggle("open", o); e.currentTarget.setAttribute("aria-expanded", String(o)); };
   window.addEventListener("hashchange", route);
 

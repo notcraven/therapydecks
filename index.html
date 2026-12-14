@@ -22,29 +22,39 @@
       <span>TherapyDecks</span>
     </a>
     <button class="nav-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav id="site-nav" aria-label="Main">
+      <ul class="nav-main">
+        <li class="mobile-only"><a href="#/">Home</a></li>
+        <li><a href="#/library">Deck Library</a></li>
+        <li><a href="#/guided">Guided Decks</a></li>
+        <li><a href="#/search">Search</a></li>
+        <li><a href="#/planner">Planner <span class="count" id="planner-count" hidden></span></a></li>
+        <li class="menu">
+          <button class="menu-btn" aria-expanded="false" aria-controls="menu-more">More</button>
+          <ul class="menu-list" id="menu-more">
+            <li><a href="#/categories">Categories</a></li>
+            <li><a href="#/therapist">Therapist Practice</a></li>
+            <li><a href="#/saved">Saved Sessions</a></li>
+            <li><a href="#/history">Session History</a></li>
+            <li><a href="#/pricing">Pricing</a></li>
+            <li><a href="#/account">Account</a></li>
+            <li><a href="#/about">About</a></li>
+            <li><a href="#/contact">Contact</a></li>
+          </ul>
+        </li>
+      </ul>
+    </nav>
     <div class="prefs">
+      <div class="menu">
+        <button class="menu-btn chip-btn" aria-expanded="false" aria-controls="menu-display">Display</button>
+        <div class="menu-list menu-right" id="menu-display">
+          <button id="pref-theme" class="toggle" aria-pressed="false">Light mode</button>
+          <button id="pref-text" class="toggle" aria-pressed="false">Larger text</button>
+        </div>
+      </div>
       <a id="auth-status" class="chip-btn auth-chip" href="#/account" hidden>Sign in</a>
-      <button id="pref-theme" class="chip-btn" aria-pressed="false">Light mode</button>
-      <button id="pref-text" class="chip-btn" aria-pressed="false">Larger text</button>
     </div>
   </div>
-  <nav id="site-nav" aria-label="Main">
-    <ul>
-      <li><a href="#/">Home</a></li>
-      <li><a href="#/library">Deck Library</a></li>
-      <li><a href="#/search">Search Prompts</a></li>
-      <li><a href="#/categories">Categories</a></li>
-      <li><a href="#/guided">Guided Decks</a></li>
-      <li><a href="#/therapist">Therapist Practice</a></li>
-      <li><a href="#/planner">Session Planner <span class="count" id="planner-count" hidden></span></a></li>
-      <li><a href="#/saved">Saved Sessions</a></li>
-      <li><a href="#/history">Session History</a></li>
-      <li><a href="#/pricing">Pricing</a></li>
-      <li><a href="#/account">Account</a></li>
-      <li><a href="#/about">About</a></li>
-      <li><a href="#/contact">Contact</a></li>
-    </ul>
-  </nav>
 </header>
 <main id="main" tabindex="-1"><p class="loading">Loading decks…</p></main>
 <footer class="site-footer">
