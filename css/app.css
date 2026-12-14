@@ -285,3 +285,9 @@ html.large .rcard .q { font-size: clamp(1.8rem, 4.4vw, 3rem); }
 dialog.ask { background: var(--card); color: var(--text); border: var(--border); box-shadow: var(--pop-lg); padding: 1.4rem; max-width: 26rem; }
 dialog.ask::backdrop { background: rgba(14, 12, 19, .7); }
 dialog.ask p { margin-top: 0; font-weight: 700; }
+
+/* Trial ending banner */
+.trial-banner { background: var(--yellow); color: var(--ink); border-bottom: 3px solid var(--ink); }
+.trial-banner { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: center; padding: .55rem 1.25rem; font-weight: 800; }
+.trial-banner p { margin: 0; }
+.trial-banner .btn { box-shadow: 3px 3px 0 var(--ink); }

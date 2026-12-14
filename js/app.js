@@ -64,9 +64,21 @@
   }
   function loadPrompts() {
     if (PROMPTS) return Promise.resolve(PROMPTS);
-    if (!promptsLoading) promptsLoading = fetch("data/prompts.json").then(r => r.json()).then(p => (PROMPTS = p));
+    if (!promptsLoading) promptsLoading = (async () => {
+      const pub = await fetch("data/prompts.json").then(r => r.json());
+      if (Auth.enabled && Auth.user) {
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await Auth.client.from("deck_prompts").select("deck_id, prompts").range(from, from + 999);
+          if (error) { console.error(error); break; }
+          data.forEach(r => { pub[r.deck_id] = r.prompts; });
+          if (data.length < 1000) break;
+        }
+      }
+      return (PROMPTS = pub);
+    })().catch(e => { promptsLoading = null; throw e; });
     return promptsLoading;
   }
+  function resetPrompts() { PROMPTS = null; promptsLoading = null; SEARCH_INDEX = null; }
   const standalone = () => CATALOG.decks.filter(d => !d.arc);
 
   /* ---------- Access ---------- */
@@ -115,17 +127,46 @@
       renderAuthStatus();
     },
     async afterSignIn() {
-      const { data, error } = await this.client.from("profiles").select("tier, email").eq("id", this.user.id).maybeSingle();
-      if (!error) this.profile = data || { tier: "free" };
+      await this.loadProfile();
       await Data.migrateLocal();
       renderAuthStatus();
+    },
+    async loadProfile() {
+      const before = this.profile && this.profile.tier;
+      const { data, error } = await this.client.from("profiles")
+        .select("tier, email, subscription_status, trial_ends_at, current_period_end, needs_card, trial_used, stripe_customer_id, comp")
+        .eq("id", this.user.id).maybeSingle();
+      if (!error) this.profile = data || { tier: "free" };
+      if (!before || before !== this.profile.tier) resetPrompts();
+      renderTrialBanner();
+      return this.profile;
+    },
+    async billing(body) {
+      const { data, error } = await this.client.functions.invoke("create-checkout", { body });
+      if (error || !data || !data.url) {
+        let msg = "Couldn't open billing. Try again in a moment.";
+        try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) { /* keep default */ }
+        toast(msg); return;
+      }
+      location.href = data.url;
     },
     async sendLink(email) {
       store.set("returnTo", location.hash && !location.hash.startsWith("#/account") ? location.hash : "#/account");
       return this.client.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
     },
-    async signOut() { await this.client.auth.signOut(); this.user = null; this.profile = null; renderAuthStatus(); }
+    async signOut() { await this.client.auth.signOut(); this.user = null; this.profile = null; resetPrompts(); renderAuthStatus(); renderTrialBanner(); }
   };
+  function daysLeft(iso) { return Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86400000)); }
+  function renderTrialBanner() {
+    let el = $("#trial-banner");
+    const p = Auth.profile;
+    const show = p && p.subscription_status === "trialing" && p.needs_card && p.trial_ends_at && daysLeft(p.trial_ends_at) <= 3;
+    if (!show) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "trial-banner"; el.className = "trial-banner"; el.setAttribute("role", "status"); $(".site-header").after(el); }
+    const n = daysLeft(p.trial_ends_at);
+    el.innerHTML = `<p>Your ${esc(label("tier", p.tier))} trial ends ${n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"}. Add a card to keep your decks.</p><button class="btn btn-small btn-primary" type="button">Add a card</button>`;
+    el.querySelector("button").onclick = () => Auth.billing({ action: "portal" });
+  }
   function renderAuthStatus() {
     const el = $("#auth-status"); if (!el) return;
     if (!Auth.enabled) { el.hidden = true; return; }
@@ -195,7 +236,7 @@
     return `<span class="badge tier-${esc(item.tier)}${locked ? " locked" : ""}">${esc(label("tier", item.tier))}${locked ? '<span class="visually-hidden"> (locked on your plan)</span>' : ""}</span>`;
   }
   function lockNote(item) {
-    return `<div class="lock-note"><p><strong>This ${item.decks ? "guided arc" : "deck"} is part of ${esc(label("tier", item.tier))}.</strong> You can browse its details. Upgrade to open the prompts and run it in session.</p><a class="btn btn-primary" href="#/pricing">See plans</a></div>`;
+    return `<div class="lock-note"><p><strong>This ${item.decks ? "guided arc" : "deck"} is part of ${esc(label("tier", item.tier))}.</strong> You can browse its details. ${Auth.profile && Auth.profile.trial_used ? "Upgrade" : "Start a free 7-day trial, no card needed,"} to open the prompts and run it in session.</p><a class="btn btn-primary" href="#/pricing">See plans</a></div>`;
   }
 
   /* ---------- Preferences ---------- */
@@ -675,19 +716,33 @@
   function renderPricing() {
     setTitle("Pricing");
     const counts = t => ({ decks: standalone().filter(d => TIER_RANK[d.tier] <= TIER_RANK[t]).length, arcs: CATALOG.arcs.filter(a => TIER_RANK[a.tier] <= TIER_RANK[t]).length });
+    const p = Auth.profile, mine = currentTier(), subscribed = p && ["trialing", "active", "past_due"].includes(p.subscription_status);
+    const trialText = !p || !p.trial_used;
+    const button = plan => {
+      if (plan.id === "free") return `<a class="btn btn-secondary" href="#/library">${mine === "free" ? "Browse the library" : "Included"}</a>`;
+      if (!CFG.enforceTiers || !Auth.enabled) return `<button class="btn btn-primary" disabled>Coming soon</button>`;
+      if (!Auth.user) return `<a class="btn btn-primary" href="#/account" data-plan="${plan.id}">${trialText ? "Start free trial" : "Subscribe"}</a>`;
+      if (mine === plan.id && (subscribed || (p && p.comp))) return `<button class="btn btn-secondary" disabled>Your plan</button>`;
+      if (subscribed) return `<button class="btn btn-primary" data-manage>Switch to ${esc(plan.name)}</button>`;
+      return `<button class="btn btn-primary" data-checkout="${plan.id}">${trialText ? "Start 7-day free trial" : "Subscribe"}</button>`;
+    };
     main.innerHTML = `
       <h1>Pricing</h1>
-      <p class="lede">Browse the full library on any plan. Your plan sets which decks you can open and run.</p>
-      <div class="plans">${CFG.plans.map(p => {
-        const c = counts(p.id), link = CFG.checkoutLinks[p.id];
-        return `<section class="plan${p.id === "premium" ? " featured" : ""}" aria-labelledby="plan-${p.id}">
-          <h2 id="plan-${p.id}" style="margin:0">${esc(p.name)}</h2>
-          <div class="price">${esc(p.price)}<small>${esc(p.period)}</small></div>
-          <p class="muted">${esc(p.blurb)}</p>
-          <ul><li>${p.id === "premium" ? "Every deck" : plural(c.decks, "deck")}</li><li>${p.id === "premium" ? "Every guided arc" : plural(c.arcs, "guided arc")}</li><li>Session Planner and in-room runner</li>${p.trial ? "<li>7-day free trial</li>" : ""}</ul>
-          ${p.id === "free" ? `<a class="btn btn-secondary" href="#/library">Start browsing</a>` : link ? `<a class="btn btn-primary" href="${esc(link)}" rel="noopener">Start free trial</a>` : `<button class="btn btn-primary" disabled>Coming soon</button>`}
+      <p class="lede">Browse the full library on any plan. Your plan sets which decks you can open and run. Paid plans start with a free 7-day trial, no card needed. Cancel anytime.</p>
+      <div class="plans">${CFG.plans.map(plan => {
+        const c = counts(plan.id);
+        return `<section class="plan${plan.id === "premium" ? " featured" : ""}" aria-labelledby="plan-${plan.id}">
+          <h2 id="plan-${plan.id}" style="margin:0">${esc(plan.name)}</h2>
+          <div class="price">${esc(plan.price)}<small>${esc(plan.period)}</small></div>
+          <p class="muted">${esc(plan.blurb)}</p>
+          <ul><li>${plan.id === "premium" ? "Every deck" : plural(c.decks, "deck")}</li><li>${plan.id === "premium" ? "Every guided arc" : plural(c.arcs, "guided arc")}</li><li>Session Planner and in-room runner</li>${plan.trial ? "<li>7-day free trial, no card needed</li>" : ""}</ul>
+          ${button(plan)}
         </section>`;
-      }).join("")}</div>`;
+      }).join("")}</div>
+      ${subscribed ? `<p class="muted" style="margin-top:1.5rem">Change plans, update your card, or cancel from <a href="#/account">your account</a>.</p>` : ""}`;
+    main.querySelectorAll("[data-plan]").forEach(a => a.addEventListener("click", () => { store.set("wantPlan", a.dataset.plan); toast("Sign in first, then you'll go straight to checkout."); }));
+    main.querySelectorAll("[data-checkout]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "Opening checkout…"; Auth.billing({ plan: b.dataset.checkout }).finally(() => { b.disabled = false; }); });
+    main.querySelectorAll("[data-manage]").forEach(b => b.onclick = () => Auth.billing({ action: "portal" }));
   }
 
   /* ---------- Account ---------- */
@@ -707,9 +762,22 @@
         <p id="acc-msg" role="status" aria-live="polite"></p>
         <p class="muted">Open the link in this same browser. Links expire after a short time; if one doesn't work, request a new one.</p>`;
     } else {
+      const p = Auth.profile || { tier: "free" };
+      const date = iso => new Date(iso).toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" });
+      let status = "";
+      if (p.comp) status = "Complimentary access";
+      else if (p.subscription_status === "trialing" && p.trial_ends_at) status = `Free trial ends ${date(p.trial_ends_at)}${p.needs_card ? ". Add a card to keep your plan after that." : ", then billing starts."}`;
+      else if (p.subscription_status === "active" && p.current_period_end) status = `Renews ${date(p.current_period_end)}`;
+      else if (p.subscription_status === "past_due") status = "Your last payment didn't go through. Update your card to keep your plan.";
       top = `<p class="lede">Signed in as <strong>${esc(Auth.user.email)}</strong>.</p>
-        <p>Plan: <strong>${esc(planName(Auth.profile ? Auth.profile.tier : "free"))}</strong></p>
-        <div class="actions"><button class="btn btn-secondary" id="acc-out">Sign out</button></div>`;
+        <div class="filters" style="flex-direction:column;align-items:flex-start;gap:.4rem">
+          <div><span class="field"><span class="label">Your plan</span></span> <strong style="font-size:1.3em">${esc(planName(p.tier))}</strong></div>
+          ${status ? `<p style="margin:0">${esc(status)}</p>` : ""}
+          <div class="actions" style="margin:.4rem 0 0">
+            ${p.stripe_customer_id ? `<button class="btn btn-primary" id="acc-billing">${p.needs_card ? "Add a card" : "Manage subscription"}</button>` : `<a class="btn btn-primary" href="#/pricing">${p.trial_used ? "See plans" : "Start a free trial"}</a>`}
+            <button class="btn btn-ghost" id="acc-out">Sign out</button>
+          </div>
+        </div>`;
     }
     main.innerHTML = `
       <h1>Account</h1>
@@ -737,6 +805,9 @@
       btn.disabled = false;
       msg.textContent = error ? "Couldn't send the link: " + error.message : "Check your email for a sign-in link from TherapyDecks. It may take a minute, and it can land in spam.";
     });
+    const bill = $("#acc-billing"); if (bill) bill.onclick = () => Auth.billing({ action: "portal" });
+    const want = store.get("wantPlan", null);
+    if (want && Auth.user && CFG.enforceTiers) { store.set("wantPlan", null); Auth.billing({ plan: want }); }
     const out = $("#acc-out"); if (out) out.onclick = async () => { await Auth.signOut(); toast("Signed out"); renderAccount(); };
     $("#acc-export").onclick = async () => {
       let saved = [], history = [];
@@ -891,5 +962,20 @@
 
   applyPrefs();
   updatePlannerCount();
-  Promise.all([loadCatalog(), Auth.init()]).then(route).catch(() => { main.innerHTML = `<h1>Something went wrong</h1><p>The deck catalog didn't load. Refresh the page to try again.</p>`; });
+  async function afterCheckout() {
+    const url = new URL(location.href);
+    if (url.searchParams.get("checkout") !== "success") return;
+    url.searchParams.delete("checkout");
+    history.replaceState(null, "", url.pathname + url.search + location.hash);
+    if (!Auth.user) return;
+    toast("Setting up your plan…");
+    for (let i = 0; i < 15; i++) {
+      const p = await Auth.loadProfile();
+      if (p && p.subscription_status) break;
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    route();
+    toast(Auth.profile && Auth.profile.tier !== "free" ? "You're on " + label("tier", Auth.profile.tier) + ". Enjoy!" : "Payment received. Your plan will update in a moment; refresh if it doesn't.");
+  }
+  Promise.all([loadCatalog(), Auth.init()]).then(route).then(afterCheckout).catch(() => { main.innerHTML = `<h1>Something went wrong</h1><p>The deck catalog didn't load. Refresh the page to try again.</p>`; });
 })();

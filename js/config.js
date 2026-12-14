@@ -7,9 +7,9 @@ window.TD_CONFIG = {
   supabaseUrl: "https://ffdukxnfpjaxaevbnxfu.supabase.co",
   supabaseKey: "sb_publishable_RHIxSAz2xDIoJUOI_spTyg_7mlwS02a",
 
-  // Turn on once Stripe is connected. While false, every deck opens and the
-  // Account page lets you preview the site as each plan.
-  enforceTiers: false,
+  // Locks Core and Premium decks to subscribers. Set to false to open every deck
+  // (the Account page then offers a plan preview).
+  enforceTiers: true,
 
   contactEmail: "hello@therapydecks.com", // replace with your real address
 
@@ -17,8 +17,6 @@ window.TD_CONFIG = {
     { id: "free",    name: "Free",    price: "$0",     period: "",    blurb: "Try the format with a starter set of decks and guided arcs.", trial: false },
     { id: "mid",     name: "Core",    price: "$6.99",  period: "/mo", blurb: "A generalist set of core decks for everyday sessions.",        trial: true },
     { id: "premium", name: "Premium", price: "$14.99", period: "/mo", blurb: "Every deck and every guided arc.",                             trial: true }
-  ],
+  ]
 
-  // Stripe Payment Links go here later (one per paid plan).
-  checkoutLinks: { mid: "", premium: "" }
 };
