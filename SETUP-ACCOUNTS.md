@@ -84,3 +84,15 @@ Run these in the Supabase SQL editor, in order: `supabase/billing.sql`, `supabas
 Stripe webhook cannot write plans to `profiles` (it fails with error 42501).
 
 Paid prompts live only in the `deck_prompts` table. `data/prompts.json` holds the free decks only.
+
+### Stripe IDs (not secret)
+
+| | Live | Test (sandbox) |
+|---|---|---|
+| Core price ($6.99/mo) | price_1UmhQnALiNbr7KqSyvJpXQCg | price_1Uma4gALiNbr7KqSdQO6C0lJ |
+| Premium price ($14.99/mo) | price_1UmhRDALiNbr7KqSRHBAUNRN | price_1Uma52ALiNbr7KqSZCcrg7Me |
+| Webhook destination | we_1UmhU2ALiNbr7KqS34DtyjAT | we_1UmaIkALiNbr7KqSWvOwp8Au |
+
+Supabase Edge Function secrets decide which mode the site runs in. To switch modes, replace all four together:
+STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_CORE, STRIPE_PRICE_PREMIUM.
+The old Base44 webhook (therapydecks.base44.app) is disabled in live mode.
