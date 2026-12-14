@@ -292,8 +292,9 @@
     main.innerHTML = `
       <section class="hero">
         <div>
-          <h1>Better questions for the <em>room you're in</em>.</h1>
-          <p class="lede">TherapyDecks is a digital library of therapeutic question card decks for clinicians, counselors, educators, and facilitators. Draw prompts in the browser on a laptop, tablet, or phone.</p>
+          <span class="tag">Therapeutic question card decks</span>
+          <div class="burst"><div><h1>Better questions. Real talk.</h1><p>For clinicians, counselors, educators and facilitators.</p></div></div>
+          <p class="lede">A digital library of reflective prompt decks you can draw from in the browser, on a laptop, tablet or phone.</p>
           <div class="actions"><a class="btn btn-primary" href="#/library">Browse the library</a><a class="btn btn-secondary" href="#/planner">Plan a session</a></div>
           <div class="stats">
             <div class="stat"><b>${fmt(st.length)}</b>decks</div>
