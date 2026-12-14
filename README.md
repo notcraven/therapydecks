@@ -51,3 +51,7 @@ Stripe Checkout for subscriptions, with a Supabase function that receives Stripe
 2. Add the Stripe links to `checkoutLinks` in `js/config.js`.
 
 Prompt files are public on a static host. Once paid tiers go live, Core and Premium prompts should be served from the database to signed-in subscribers only.
+
+## Publishing changes
+
+index.html loads the stylesheet and scripts with a `?v=` version tag. When you change `css/app.css`, `js/app.js` or `js/config.js`, update the tag on all three to any new number (the date and time works) so visitors' browsers fetch the new files instead of a cached copy.
