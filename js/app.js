@@ -723,6 +723,7 @@
       if (!CFG.enforceTiers || !Auth.enabled) return `<button class="btn btn-primary" disabled>Coming soon</button>`;
       if (!Auth.user) return `<a class="btn btn-primary" href="#/account" data-plan="${plan.id}">${trialText ? "Start free trial" : "Subscribe"}</a>`;
       if (mine === plan.id && (subscribed || (p && p.comp))) return `<button class="btn btn-secondary" disabled>Your plan</button>`;
+      if (p && p.comp) return `<button class="btn btn-secondary" disabled>${TIER_RANK[plan.id] < TIER_RANK[mine] ? "Included" : "Complimentary"}</button>`;
       if (subscribed) return `<button class="btn btn-primary" data-manage>Switch to ${esc(plan.name)}</button>`;
       return `<button class="btn btn-primary" data-checkout="${plan.id}">${trialText ? "Start 7-day free trial" : "Subscribe"}</button>`;
     };
@@ -774,7 +775,7 @@
           <div><span class="field"><span class="label">Your plan</span></span> <strong style="font-size:1.3em">${esc(planName(p.tier))}</strong></div>
           ${status ? `<p style="margin:0">${esc(status)}</p>` : ""}
           <div class="actions" style="margin:.4rem 0 0">
-            ${p.stripe_customer_id ? `<button class="btn btn-primary" id="acc-billing">${p.needs_card ? "Add a card" : "Manage subscription"}</button>` : `<a class="btn btn-primary" href="#/pricing">${p.trial_used ? "See plans" : "Start a free trial"}</a>`}
+            ${p.comp ? "" : p.stripe_customer_id ? `<button class="btn btn-primary" id="acc-billing">${p.needs_card ? "Add a card" : "Manage subscription"}</button>` : `<a class="btn btn-primary" href="#/pricing">${p.trial_used ? "See plans" : "Start a free trial"}</a>`}
             <button class="btn btn-ghost" id="acc-out">Sign out</button>
           </div>
         </div>`;
