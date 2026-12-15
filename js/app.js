@@ -54,10 +54,12 @@
     });
   }
 
+  /* Data files share the site version tag, so a new deploy never shows stale counts or prompts. */
+  const ASSET_V = ((document.currentScript && document.currentScript.src.match(/[?&]v=(\d+)/)) || [])[1] || String(Date.now());
   /* ---------- Data ---------- */
   let CATALOG = null, DECKS = {}, ARCS = {}, PROMPTS = null, promptsLoading = null, SEARCH_INDEX = null;
   async function loadCatalog() {
-    const r = await fetch("data/catalog.json");
+    const r = await fetch("data/catalog.json?v=" + ASSET_V);
     CATALOG = await r.json();
     CATALOG.decks.forEach(d => { DECKS[d.id] = d; });
     CATALOG.arcs.forEach(a => { ARCS[a.id] = a; a.decks.forEach(id => { DECKS[id].arcId = a.id; }); });
@@ -65,7 +67,7 @@
   function loadPrompts() {
     if (PROMPTS) return Promise.resolve(PROMPTS);
     if (!promptsLoading) promptsLoading = (async () => {
-      const pub = await fetch("data/prompts.json").then(r => r.json());
+      const pub = await fetch("data/prompts.json?v=" + ASSET_V).then(r => r.json());
       if (Auth.enabled && Auth.user) {
         for (let from = 0; ; from += 1000) {
           const { data, error } = await Auth.client.from("deck_prompts").select("deck_id, prompts").range(from, from + 999);
