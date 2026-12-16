@@ -339,7 +339,8 @@
       <section class="hero">
         <div>
           <span class="tag">Therapeutic question card decks</span>
-          <div class="burst"><div><h1>Better questions. Real talk.</h1><p>For clinicians, counselors, educators and facilitators.</p></div></div>
+          <h1 class="hero-title"><span class="strip strip-a">Better questions.</span> <span class="strip strip-b">Real talk.</span></h1>
+          <p class="bubble">For clinicians, counselors, educators and facilitators.</p>
           <p class="lede">A digital library of reflective prompt decks you can draw from in the browser, on a laptop, tablet or phone.</p>
           <div class="actions"><a class="btn btn-primary" href="#/library">Browse the library</a><a class="btn btn-secondary" href="#/planner">Plan a session</a></div>
           <div class="stats">
