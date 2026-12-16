@@ -440,7 +440,7 @@
       ${open ? `
         <form class="filters" onsubmit="return false" aria-label="Start a session">
           <div class="field"><label for="d-n">Cards to draw</label><input type="number" id="d-n" min="1" max="${d.count}" value="${Math.min(10, d.count)}"></div>
-          <div class="check"><input type="checkbox" id="d-shuf" checked><label for="d-shuf">Shuffle</label></div>
+          <div class="check"><input type="checkbox" id="d-shuf"${d.arc ? "" : " checked"}><label for="d-shuf">Shuffle${d.arc ? " (guided cards are written to run in order)" : ""}</label></div>
           <button class="btn btn-primary" id="d-run">Start session</button>
           <button class="btn btn-secondary" data-action="add-plan" data-deck="${esc(d.id)}">Add to planner</button>
         </form>
@@ -521,7 +521,7 @@
     setTitle("Guided Decks");
     main.innerHTML = `
       <h1>Guided Decks</h1>
-      <p class="lede">Each guided arc moves through phases in order, from opening up a theme to carrying the work forward. Run one phase per session or draw a few cards from every phase.</p>
+      <p class="lede">Each guided arc moves through phases in order, from opening up a theme to carrying the work forward. Cards within a phase build on each other and run in order. Run one phase per session, or take the opening cards of every phase.</p>
       <form class="filters" role="search" onsubmit="return false">
         <div class="field grow"><label for="g-q">Arc name</label><input type="search" id="g-q" data-param="q" value="${esc(params.get("q") || "")}" placeholder="e.g. grief, anxiety, ACT"></div>
         ${selectField("g-aud", "Audience", "audience", uniq(CATALOG.arcs, "audience"), params.get("audience"))}
@@ -586,12 +586,17 @@
   /* ---------- Planner ---------- */
   async function buildCards(items, mode) {
     const P = await loadPrompts();
-    let cards = [];
+    const blocks = [];
     items.forEach(it => {
       const d = DECKS[it.deckId]; if (!d || !canOpen(d)) return;
-      shuffle(P[d.id] || []).slice(0, it.count).forEach(q => cards.push({ q, deck: d.name }));
+      const qs = P[d.id] || [];
+      // Guided arc phases are written to be read in order: take the first cards, unshuffled.
+      const picked = d.arc ? qs.slice(0, it.count) : shuffle(qs).slice(0, it.count);
+      const cs = picked.map(q => ({ q, deck: d.name }));
+      if (d.arc) blocks.push(cs); else cs.forEach(c => blocks.push([c]));
     });
-    return mode === "mixed" ? shuffle(cards) : cards;
+    // Mixed mode shuffles standalone cards but keeps each guided phase together and in order.
+    return (mode === "mixed" ? shuffle(blocks) : blocks).flat();
   }
   function renderPlanner() {
     setTitle("Session Planner");
@@ -836,7 +841,7 @@
     main.innerHTML = `
       <h1>About TherapyDecks</h1>
       <p class="lede">TherapyDecks is a digital library of therapeutic question card decks for clinicians, counselors, educators, and facilitators.</p>
-      <p>Each deck is a bank of reflective prompts written to stand on its own: every card makes sense without the one before it, so you can shuffle, mix decks, or pull a single question mid-session. Guided arcs add structure, moving through a theme in phases.</p>
+      <p>Each deck is a bank of reflective prompts written to stand on its own: every card makes sense without the one before it, so you can shuffle, mix decks, or pull a single question mid-session. Guided arcs work differently: they move through a theme in phases, and the cards within each phase build on each other, so they run in order.</p>
       <p>TherapyDecks was built by Cort Craven and is part of <a href="https://creativemodecounseling.com/">Creative Mode Counseling</a>. The site is designed to work with a keyboard, a screen reader, larger text, and reduced motion.</p>
       <h2>Using prompts responsibly</h2>
       <p>Prompts are for general reflection. They are not assessment, diagnosis, or treatment, and they do not replace clinical judgment. Review a deck before using it with a client, especially decks marked with a content note or deep intensity, and offer choice about which questions to answer.</p>`;
