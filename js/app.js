@@ -836,7 +836,7 @@
       <h1>About TherapyDecks</h1>
       <p class="lede">TherapyDecks is a digital library of therapeutic question card decks for clinicians, counselors, educators, and facilitators.</p>
       <p>Each deck is a bank of reflective prompts written to stand on its own: every card makes sense without the one before it, so you can shuffle, mix decks, or pull a single question mid-session. Guided arcs add structure, moving through a theme in phases.</p>
-      <p>TherapyDecks was built by Cort Craven. The site is designed to work with a keyboard, a screen reader, larger text, and reduced motion.</p>
+      <p>TherapyDecks was built by Cort Craven and is part of <a href="https://creativemodecounseling.com/">Creative Mode Counseling</a>. The site is designed to work with a keyboard, a screen reader, larger text, and reduced motion.</p>
       <h2>Using prompts responsibly</h2>
       <p>Prompts are for general reflection. They are not assessment, diagnosis, or treatment, and they do not replace clinical judgment. Review a deck before using it with a client, especially decks marked with a content note or deep intensity, and offer choice about which questions to answer.</p>`;
   }

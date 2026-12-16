@@ -78,7 +78,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .bar { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: 1.2rem; padding: .65rem 1.25rem; }
 .brand { display: flex; align-items: center; gap: .55rem; text-decoration: none; color: #FFF8E7; font-family: var(--display); font-weight: 400; font-size: 1.75em; letter-spacing: 1.5px; white-space: nowrap; }
 .brand:hover { color: var(--yellow); }
-.brand svg { filter: drop-shadow(3px 3px 0 #141414); }
+.brand img { display: block; width: 44px; height: 44px; filter: drop-shadow(3px 3px 0 #141414); }
 #site-nav { flex: 1; }
 .nav-main { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: .3rem; }
 .nav-main > li > a, .menu-btn:not(.chip-btn) { display: block; padding: .35em .75em; text-decoration: none; color: #FFF8E7; font: inherit; font-weight: 800; font-size: .95em; background: none; border: 2px solid transparent; cursor: pointer; white-space: nowrap; }
@@ -125,6 +125,9 @@ main:focus { outline: none; }
 .muted { color: var(--muted); }
 .site-footer { background: #141414; color: #CFC8B8; border-top: 3px solid var(--cream); text-align: center; font-size: .9em; padding: 1.5rem 1rem 2.5rem; }
 .site-footer p { margin: .3em 0; }
+.cmc-logo { display: inline-block; margin-bottom: .6rem; transition: transform .12s; }
+.cmc-logo img { display: block; width: 120px; height: auto; }
+.cmc-logo:hover { transform: rotate(-3deg) scale(1.04); }
 
 /* ---------- Buttons ---------- */
 .btn { font: inherit; display: inline-flex; align-items: center; gap: .4em; border: 3px solid var(--ink); padding: .6em 1.15em; cursor: pointer; text-decoration: none; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; font-size: .9em; line-height: 1.2; box-shadow: 4px 4px 0 var(--edge); transition: transform .12s, box-shadow .12s; }
