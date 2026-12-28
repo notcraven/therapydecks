@@ -238,6 +238,9 @@ mark { background: var(--yellow); color: var(--ink); padding: 0 .15em; }
 .plan-list { list-style: none; padding: 0; display: grid; gap: .9rem; }
 .plan-list li { background: var(--card); border: var(--border); box-shadow: 4px 4px 0 var(--edge); padding: .75rem 1rem; display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
 .plan-list .name { flex: 1 1 220px; font-weight: 800; }
+.places { margin: 1.5rem 0; }
+.places .name .muted { font-weight: 600; font-size: .92em; }
+.places .check input { width: 5.5em; }
 .plan-list input[type="number"] { width: 5.5em; }
 .picker { position: relative; }
 .picker-results { list-style: none; margin: .4rem 0 0; padding: .3rem; background: var(--card); border: var(--border); box-shadow: var(--pop); max-height: 320px; overflow: auto; }
@@ -285,6 +288,8 @@ html.large .rcard .q { font-size: clamp(1.8rem, 4.4vw, 3rem); }
 .rbtn.primary { background: var(--pink); color: var(--ink); border: 3px solid var(--ink); box-shadow: 4px 4px 0 #FFF8E7; padding: .7em 1.6em; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; }
 .rbtn.primary:hover { background: var(--yellow); }
 .runner .hint { text-align: center; color: #8A83A8; font-size: .85em; padding-bottom: .8rem; }
+.rcard .undo { align-self: flex-start; margin-top: 1rem; padding: .3em 0; background: none; border: 0; color: var(--ink); font-size: .92em; font-weight: 800; text-decoration: underline; cursor: pointer; }
+.rbtn:disabled { opacity: .45; cursor: default; }
 .runner-done { text-align: center; }
 .runner-done h2 { color: #FFF8E7; font-size: 3em; }
 @media (prefers-reduced-motion: no-preference) {

@@ -94,6 +94,7 @@ privacy: { title: "Privacy Policy", updated: "December 28, 2026", html: `
   <li><strong>Your plan and billing status:</strong> which plan you're on, trial and renewal dates, and a Stripe customer ID that links your account to your payments.</li>
   <li><strong>Your agreement to the Terms:</strong> which version you agreed to and when.</li>
   <li><strong>Saved sessions and session history,</strong> when you're signed in: the names you give saved sessions, the decks and prompts in them, and a record of sessions you run (title, decks, prompts shown, and the date).</li>
+  <li><strong>Bookmarks in guided decks,</strong> when you're signed in: which deck, the last card you reached, and the date. Bookmarks have set names, such as Star or Moon, and no space for notes.</li>
 </ul>
 <p>Card details are entered on Stripe's checkout and billing pages. TherapyDecks never sees or stores your full card number.</p>
 
@@ -101,7 +102,7 @@ privacy: { title: "Privacy Policy", updated: "December 28, 2026", html: `
 <p>Saved session names and history titles are free text. Don't put client names or other details that could identify a client there. TherapyDecks is not built to hold health information, and it is not set up to meet HIPAA requirements.</p>
 
 <h2>What stays in your browser</h2>
-<p>Display settings (theme and text size), the session you're building in the Planner, a list of the deck cautions you've read, a note that you've opened the Terms and this policy, and, if you aren't signed in, your saved sessions and history are stored in your browser's local storage on your device. They aren't sent to TherapyDecks. When you sign in, your sign-in session is kept there too. TherapyDecks doesn't set advertising or tracking cookies. Stripe sets its own cookies on its checkout and billing pages to process payments and prevent fraud.</p>
+<p>Display settings (theme and text size), the session you're building in the Planner, a list of the deck cautions you've read, a note that you've opened the Terms and this policy, and, if you aren't signed in, your saved sessions, history and bookmarks are stored in your browser's local storage on your device. They aren't sent to TherapyDecks. When you sign in, your sign-in session is kept there too. TherapyDecks doesn't set advertising or tracking cookies. Stripe sets its own cookies on its checkout and billing pages to process payments and prevent fraud.</p>
 
 <h2>Who helps run the service</h2>
 <p>These companies process data for TherapyDecks, only to provide the service:</p>
@@ -126,7 +127,7 @@ privacy: { title: "Privacy Policy", updated: "December 28, 2026", html: `
 </ul>
 
 <h2>Security</h2>
-<p>All traffic to TherapyDecks is encrypted. Database access rules let each account read only its own saved sessions and history. No system is perfectly secure, so if a breach ever affects your information, you'll be told as the law requires.</p>
+<p>All traffic to TherapyDecks is encrypted. Database access rules let each account read only its own saved sessions, history and bookmarks. No system is perfectly secure, so if a breach ever affects your information, you'll be told as the law requires.</p>
 
 <h2>Age</h2>
 <p>TherapyDecks is for adults. It isn't meant for anyone under 18, and information from minors isn't knowingly collected.</p>

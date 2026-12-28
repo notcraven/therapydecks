@@ -237,6 +237,39 @@
       const { error } = await Auth.client.from("session_history").delete().eq("user_id", Auth.user.id);
       if (error) this.fail(error);
     },
+    /* Bookmarks in guided decks (table: supabase/places.sql). Without an arc id, lists every bookmark. */
+    async listPlaces(arcId) {
+      if (!this.remote) return store.get("places", []).filter(p => !arcId || p.arcId === arcId).sort((a, b) => b.at - a.at);
+      let q = Auth.client.from("deck_places").select("id, arc_id, mark, deck_id, reached, per, left_in_phase, done, used_at");
+      if (arcId) q = q.eq("arc_id", arcId);
+      const { data, error } = await q.order("used_at", { ascending: false });
+      if (error) throw error;
+      return data.map(r => ({ id: r.id, arcId: r.arc_id, mark: r.mark, deckId: r.deck_id, reached: r.reached || {}, per: r.per, left: r.left_in_phase, done: r.done, at: Date.parse(r.used_at) }));
+    },
+    // Adds the bookmark the first time and gives it an id, then updates that same one.
+    async savePlace(p) {
+      if (!this.remote) {
+        if (!p.id) p.id = uid();
+        store.set("places", [{ ...p }, ...store.get("places", []).filter(x => x.id !== p.id)]);
+        return;
+      }
+      const row = { deck_id: p.deckId, reached: p.reached, per: p.per, left_in_phase: p.left, done: p.done, used_at: new Date(p.at).toISOString() };
+      if (p.id) { const { error } = await Auth.client.from("deck_places").update(row).eq("id", p.id); if (error) throw error; return; }
+      const add = () => Auth.client.from("deck_places").insert({ ...row, arc_id: p.arcId, mark: p.mark }).select("id").single();
+      let { data, error } = await add();
+      if (error && error.code === "23505") { // another device just took this bookmark, so use the next free one
+        const used = (await this.listPlaces(p.arcId)).map(x => x.mark);
+        const free = MARKS.findIndex((x, i) => !used.includes(i + 1)) + 1;
+        if (free) { p.mark = free; ({ data, error } = await add()); }
+      }
+      if (error) throw error;
+      p.id = data.id;
+    },
+    async deletePlace(id) {
+      if (!this.remote) { store.set("places", store.get("places", []).filter(p => p.id !== id)); return; }
+      const { error } = await Auth.client.from("deck_places").delete().eq("id", id);
+      if (error) this.fail(error);
+    },
     // First sign-in on a device: move anything saved in this browser into the account.
     async migrateLocal() {
       const saved = store.get("saved", []), hist = store.get("history", []);
@@ -549,7 +582,7 @@
         </div>
       </div>
       ${caution ? cautionBanner(caution) : d.contentNote ? `<div class="note"><strong>Content note.</strong> ${esc(d.contentNote)}</div>` : ""}
-      ${open ? `
+      ${open ? `${arc ? `<div id="places"></div>` : ""}
         <form class="filters" onsubmit="return false" aria-label="Start a session">
           <div class="field"><label for="d-n">Cards to draw</label><input type="number" id="d-n" min="1" max="${d.count}" value="${Math.min(10, d.count)}"></div>
           <div class="check"><input type="checkbox" id="d-shuf"${d.arc ? "" : " checked"}><label for="d-shuf">Shuffle${d.arc ? " (guided cards are written to run in order)" : ""}</label></div>
@@ -559,6 +592,7 @@
         <h2>All prompts</h2>
         <div id="d-prompts"><p class="loading">Loading prompts…</p></div>` : lockNote(d)}`;
     if (!open) { if ($("#samples")) showSamples(d.id); return; }
+    if (arc) showPlaces(arc);
     const P = await loadPrompts();
     if (parseHash().parts[1] !== d.id) return;
     const qs = P[d.id] || [];
@@ -572,8 +606,10 @@
     }
     $("#d-run").addEventListener("click", async () => {
       const n = Math.max(1, Math.min(qs.length, +$("#d-n").value || 10));
-      const list = $("#d-shuf").checked ? shuffle(qs).slice(0, n) : qs.slice(0, n);
-      if (await Runner.open(list.map(q => ({ q, deck: d.name })), d.name, [{ deckId: d.id, count: n }]) && $("#d-caution")) showPrompts();
+      const items = [{ deckId: d.id, count: n }], all = cardsOf(d, qs), mix = $("#d-shuf").checked;
+      const started = arc && !mix ? await Places.start(arc, items, d.name, { deckId: d.id })
+        : await Runner.open((mix ? shuffle(all) : all).slice(0, n), d.name, items);
+      if (started && $("#d-caution")) showPrompts();
     });
   }
 
@@ -640,7 +676,7 @@
     setTitle("Guided Decks");
     main.innerHTML = `
       <h1>Guided Decks</h1>
-      <p class="lede">Each guided arc moves through phases in order, from opening up a theme to carrying the work forward. Cards within a phase build on each other and run in order. Run one phase per session, or take the opening cards of every phase.</p>
+      <p class="lede">Each guided arc moves through phases in order, from opening up a theme to carrying the work forward. Cards within a phase build on each other and run in order. Run one phase per session, or take the opening cards of every phase. Your place is bookmarked, so the next session can carry on from there.</p>
       <form class="filters" role="search" onsubmit="return false">
         <div class="field grow"><label for="g-q">Arc name</label><input type="search" id="g-q" data-param="q" value="${esc(params.get("q") || "")}" placeholder="e.g. grief, anxiety, ACT"></div>
         ${selectField("g-aud", "Audience", "audience", uniq(CATALOG.arcs, "audience"), params.get("audience"))}
@@ -669,7 +705,7 @@
       <h1>${esc(a.name)}</h1>
       <div class="badges">${tierBadge(a)}<span class="badge">${esc(label("audience", a.audience))}</span><span class="badge">${plural(decks.length, "phase")}</span></div>
       ${caution ? cautionBanner(caution) : notes.map(n => `<div class="note"><strong>Content note.</strong> ${esc(n)}</div>`).join("")}
-      ${open ? `<form class="filters" onsubmit="return false" aria-label="Run the full arc">
+      ${open ? `<div id="places"></div><form class="filters" onsubmit="return false" aria-label="Run the full arc">
           <div class="field"><label for="a-n">Cards per phase</label><input type="number" id="a-n" min="1" max="50" value="3"></div>
           <button class="btn btn-primary" id="a-run">Run full arc</button>
           <button class="btn btn-secondary" id="a-plan">Send all phases to planner</button>
@@ -679,11 +715,11 @@
         <div class="meta muted">${plural(d.count, "prompt")} · ${esc(label("intensity", d.intensity))} intensity</div>
         ${open ? `<div class="actions" style="margin:.5rem 0 0"><button class="btn btn-secondary btn-small" data-action="run-deck" data-deck="${esc(d.id)}">Run this phase</button></div>` : ""}</li>`).join("")}</ol>`;
     if (!open) { if ($("#samples")) showSamples(decks[0].id); return; }
+    showPlaces(a);
     if (caution) showCautions([caution]);
-    $("#a-run").onclick = async () => {
-      const n = Math.max(1, +$("#a-n").value || 3);
-      const items = decks.map(d => ({ deckId: d.id, count: n }));
-      Runner.open(await buildCards(items, "ordered"), a.name, items);
+    $("#a-run").onclick = () => {
+      const n = Math.max(1, Math.min(50, Math.floor(+$("#a-n").value) || 3));
+      Places.start(a, decks.map(d => ({ deckId: d.id, count: n })), a.name, { per: n });
     };
     $("#a-plan").onclick = () => {
       const n = Math.max(1, +$("#a-n").value || 3);
@@ -704,7 +740,98 @@
       <div class="grid">${arcs.map(arcTile).join("")}${list.map(d => deckTile(d)).join("")}</div>`;
   }
 
+  /* ---------- Bookmarks: a saved place in a guided deck ---------- */
+  // Bookmarks have fixed names, never typed ones, so no client details can end up in them.
+  const MARKS = ["Star", "Moon", "Sun", "Cloud", "Leaf", "Wave", "Shell", "Kite", "Lantern", "Acorn", "Feather", "Pebble"];
+  const markName = p => MARKS[p.mark - 1] + " bookmark";
+  /* A place holds: deckId, the phase to start from; reached, how many cards are behind you in each phase;
+     per, the cards per phase in a full-arc run (0 when reading straight through); left, how many of those
+     are still to come in the current phase; done. size(id) gives the number of cards in a phase. */
+  const Places = {
+    size: id => PROMPTS && PROMPTS[id] ? PROMPTS[id].length : DECKS[id].count,
+    from: (p, id) => p.reached[id] || 0,
+    rest(p, id) { return Math.max(0, this.size(id) - this.from(p, id)); },
+    fresh: (arc, deckId, per) => ({ arcId: arc.id, deckId: deckId || arc.decks[0], reached: {}, per: per || 0, left: per || 0, done: false }),
+    // What to deal next, as session items: n cards onward, or the rest of the current pass through every phase.
+    next(p, n) {
+      const ids = ARCS[p.arcId].decks, items = [];
+      ids.slice(Math.max(0, ids.indexOf(p.deckId))).forEach(id => {
+        const count = Math.min(this.rest(p, id), p.per ? (id === p.deckId ? p.left : p.per) : n);
+        if (count > 0) { items.push({ deckId: id, from: this.from(p, id), count }); n -= count; }
+      });
+      return items;
+    },
+    // Where the place stands with card m of the session on screen. passed holds cards already behind, swapped ones included.
+    at(base, cards, m, passed) {
+      const p = { ...base, reached: { ...base.reached }, at: Date.now() }, ids = ARCS[p.arcId].decks;
+      const pass = (id, n) => { p.reached[id] = Math.max(p.reached[id] || 0, n); };
+      Object.keys(passed).forEach(id => pass(id, passed[id]));
+      cards.slice(0, m).forEach(c => pass(c.deckId, c.idx + 1));
+      if (m < cards.length) {
+        p.deckId = cards[m].deckId; pass(p.deckId, cards[m].idx);
+        if (p.per) p.left = cards.slice(m).filter(c => c.deckId === p.deckId).length;
+        return p;
+      }
+      // Session finished: a full-arc run starts its next pass, a straight read carries on from the last phase.
+      const after = p.per ? ids : ids.slice(Math.max(0, ids.indexOf(cards.length ? cards[cards.length - 1].deckId : p.deckId)));
+      const open = after.find(id => this.rest(p, id) > 0);
+      if (open) { p.deckId = open; p.left = p.per; } else p.done = true;
+      return p;
+    },
+    // Starts a guided session from the top of a phase or arc, with the first bookmark not in use.
+    async start(arc, items, title, { deckId, per } = {}) {
+      await loadPrompts();
+      let place = null;
+      try {
+        const used = (await Data.listPlaces(arc.id)).map(p => p.mark), mark = MARKS.findIndex((x, i) => !used.includes(i + 1)) + 1;
+        if (mark) place = { ...this.fresh(arc, deckId, per), mark };
+        else toast("All 12 bookmarks for this deck are in use. Remove one to save your place.");
+      } catch (e) { console.error(e); toast("Your place won't be saved this time. Your account couldn't be reached."); }
+      return Runner.open(await buildCards(items, "ordered"), title, items, { place });
+    },
+    async resume(p, n) {
+      await loadPrompts();
+      const items = this.next(p, n);
+      return Runner.open(await buildCards(items, "ordered"), ARCS[p.arcId].name, items, { place: p, onward: true });
+    }
+  };
+  // Fills the "Pick up where you left off" box on a guided deck's page or on one of its phases.
+  async function showPlaces(arc) {
+    const box = $("#places"); if (!box) return;
+    let list;
+    try { list = (await Data.listPlaces(arc.id)).filter(p => MARKS[p.mark - 1] && DECKS[p.deckId]); }
+    catch (e) { console.error(e); if (box.isConnected) box.innerHTML = `<p class="muted">Couldn't load your bookmarks. Reload the page to try again.</p>`; return; }
+    if (!box.isConnected) return;
+    if (!list.length) { box.innerHTML = `<p class="muted">Your place is bookmarked as you go, so you can pick up here next time.</p>`; return; }
+    const straight = list.some(p => !p.per && !p.done);
+    const where = p => {
+      if (p.done) return "Every card done";
+      const d = DECKS[p.deckId];
+      return `Next: ${esc(d.name)}, card ${Math.min(Places.from(p, p.deckId) + 1, Places.size(p.deckId))} of ${Places.size(p.deckId)}${p.per ? `. Full arc, ${plural(p.per, "card")} per phase` : ""}`;
+    };
+    box.innerHTML = `<section class="places" aria-labelledby="places-h">
+      <h2 id="places-h">Pick up where you left off</h2>
+      ${straight ? `<div class="check"><label for="pl-n">Cards to draw</label><input type="number" id="pl-n" min="1" max="200" value="10"></div>` : ""}
+      <ul class="plan-list">${list.map((p, i) => `<li><div class="name">${esc(markName(p))}<div class="muted">${where(p)}<br>Last used ${new Date(p.at).toLocaleDateString()}</div></div>
+        ${p.done ? "" : `<button class="btn btn-primary btn-small" data-resume="${i}" aria-label="Continue from the ${esc(markName(p))}">Continue</button>`}
+        <button class="btn btn-ghost btn-small" data-unmark="${i}" aria-label="Remove the ${esc(markName(p))}">Remove</button></li>`).join("")}</ul>
+      <p class="muted">Every fresh start below gets its own bookmark, so you can use this deck with more than one client. Keep track of whose is whose in your own notes, not on this site.</p>
+    </section>`;
+    box.querySelectorAll("[data-resume]").forEach(b => b.onclick = () => {
+      const n = $("#pl-n");
+      Places.resume(list[+b.dataset.resume], Math.max(1, Math.min(200, Math.floor(n ? +n.value : 10) || 10)));
+    });
+    box.querySelectorAll("[data-unmark]").forEach(b => b.onclick = async () => {
+      const p = list[+b.dataset.unmark];
+      if (!(await ask(`Remove the ${markName(p)}? Its place in this deck will be lost.`, "Remove"))) return;
+      try { await Data.deletePlace(p.id); await showPlaces(arc); } catch (e) { /* toast shown */ }
+    });
+  }
+
   /* ---------- Planner ---------- */
+  // Session cards remember their deck and position. seq marks guided cards being read in order.
+  const cardsOf = (d, qs) => qs.map((q, idx) => ({ q, deck: d.name, deckId: d.id, idx }));
+  const inOrder = list => list.map(c => ({ ...c, seq: true }));
   async function buildCards(items, mode) {
     const P = await loadPrompts();
     const blocks = [];
@@ -712,8 +839,8 @@
       const d = DECKS[it.deckId]; if (!d || !canOpen(d)) return;
       const qs = P[d.id] || [];
       // Guided arc phases are written to be read in order: take the first cards, unshuffled.
-      const picked = d.arc ? qs.slice(0, it.count) : shuffle(qs).slice(0, it.count);
-      const cs = picked.map(q => ({ q, deck: d.name }));
+      const all = cardsOf(d, qs), from = it.from || 0;
+      const cs = d.arc ? inOrder(all).slice(from, from + it.count) : shuffle(all).slice(0, it.count);
       if (d.arc) blocks.push(cs); else cs.forEach(c => blocks.push([c]));
     });
     // Mixed mode shuffles standalone cards but keeps each guided phase together and in order.
@@ -944,7 +1071,7 @@
         </select></div>
       </form>`}
       <h2>Your data</h2>
-      <p>${Data.remote ? "Saved sessions and history are stored in your account. Display settings and the current planner stay in this browser." : "Saved sessions, history, and display settings are stored in this browser only."}</p>
+      <p>${Data.remote ? "Saved sessions, history and bookmarks are stored in your account. Display settings and the current planner stay in this browser." : "Saved sessions, history, bookmarks, and display settings are stored in this browser only."}</p>
       <div class="actions"><button class="btn btn-secondary" id="acc-export">Download my data</button>${Data.remote ? "" : `<button class="btn btn-ghost" id="acc-wipe">Erase data on this device</button>`}</div>
       ${Data.remote ? `<p class="muted">To delete your account and everything in it, email <a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>.</p>` : ""}`;
     const s = $("#acc-tier"); if (s) s.onchange = () => { store.set("previewTier", s.value); toast("Previewing as " + label("tier", s.value)); };
@@ -981,15 +1108,15 @@
     if (want && Auth.user && CFG.enforceTiers) { store.set("wantPlan", null); Auth.billing({ plan: want }); }
     const out = $("#acc-out"); if (out) out.onclick = async () => { await Auth.signOut(); toast("Signed out"); renderAccount(); };
     $("#acc-export").onclick = async () => {
-      let saved = [], history = [];
-      try { saved = await Data.listSaved(); history = await Data.listHistory(); } catch (e) { return; }
-      const data = { account: Auth.user ? Auth.user.email : null, plan: getPlan(), saved, history, prefs: store.get("prefs", {}) };
+      let saved = [], history = [], bookmarks = [];
+      try { saved = await Data.listSaved(); history = await Data.listHistory(); bookmarks = await Data.listPlaces(); } catch (e) { return; }
+      const data = { account: Auth.user ? Auth.user.email : null, plan: getPlan(), saved, history, bookmarks, prefs: store.get("prefs", {}) };
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
       a.download = "therapydecks-my-data.json"; a.click(); URL.revokeObjectURL(a.href);
     };
     const wipe = $("#acc-wipe"); if (wipe) wipe.onclick = async () => {
-      if (!(await ask("Erase saved sessions, history, planner, and settings on this device?", "Erase"))) return;
-      ["plan", "saved", "history", "prefs", "previewTier", "planMode", "cautions", "agreed", "opened", "joinFrom"].forEach(k => { try { localStorage.removeItem("td." + k); } catch (e) { /* ignore */ } });
+      if (!(await ask("Erase saved sessions, history, bookmarks, planner, and settings on this device?", "Erase"))) return;
+      ["plan", "saved", "history", "places", "prefs", "previewTier", "planMode", "cautions", "agreed", "opened", "joinFrom"].forEach(k => { try { localStorage.removeItem("td." + k); } catch (e) { /* ignore */ } });
       applyPrefs(); updatePlannerCount(); renderAccount(); toast("Erased");
     };
   }
@@ -1052,11 +1179,14 @@
   const Runner = (() => {
     const el = $("#runner");
     let cards = [], i = 0, title = "", items = [], hidden = false, returnFocus = null, maxSeen = 0;
+    let place = null, base = null, onward = false, passed = {}, gone = [], undo = null, saving = Promise.resolve(), saveTimer = 0, saveFailed = false;
     // Resolves true once the session is on screen, false if there was nothing to draw or a caution was declined.
-    async function open(list, t, its) {
+    async function open(list, t, its, opts = {}) {
       if (!list.length) { toast(needsAccount() ? "Create a free account or sign in to run a session" : "No cards to draw. Check your plan or deck access."); return false; }
       if (!(await showCautions((its || []).map(x => cautionOf(DECKS[x.deckId]))))) return false;
       cards = list; i = 0; title = t; items = its || []; hidden = false; maxSeen = 1;
+      place = opts.place || null; base = null; onward = !!opts.onward; passed = {}; gone = []; undo = null; saveFailed = false; far = 0;
+      if (place) { base = { ...place, reached: { ...place.reached } }; if (place.id) keepPlace(); }
       returnFocus = document.activeElement;
       el.hidden = false; document.body.style.overflow = "hidden";
       render(true);
@@ -1064,6 +1194,8 @@
       return true;
     }
     function close() {
+      const left = place; // the bookmark this session was using, if any
+      if (left) { flushPlace(); saving.then(() => { if (saveFailed) return; if (left.id) toast("Place saved: " + markName(left)); showPlaces(ARCS[left.arcId]); }); }
       logHistory();
       el.hidden = true; document.body.style.overflow = "";
       document.removeEventListener("keydown", onKey);
@@ -1076,7 +1208,64 @@
       Data.addHistory({ at: Date.now(), title, decks, items, seen: Math.min(maxSeen, cards.length), total: cards.length }).catch(() => {});
       cards = [];
     }
-    function go(n) { i = Math.max(0, Math.min(cards.length, n)); hidden = false; maxSeen = Math.max(maxSeen, Math.min(i + 1, cards.length)); render(true); }
+    /* The bookmark follows the furthest card reached. A fresh start gets one only after its first card, so a quick look leaves nothing behind. */
+    let far = 0;
+    function keepPlace() {
+      if (!place || !(place.id || far > 0 || Object.keys(passed).length)) return;
+      Object.assign(place, Places.at(base, cards, far, passed), { id: place.id, mark: place.mark });
+      clearTimeout(saveTimer); saveTimer = setTimeout(flushPlace, 700);
+    }
+    function flushPlace() {
+      if (!saveTimer) return;
+      clearTimeout(saveTimer); saveTimer = 0;
+      const p = place;
+      // One save at a time, so the first one's id is known before the next.
+      saving = saving.then(() => Data.savePlace(p)).then(() => { saveFailed = false; }, e => {
+        console.error(e); if (!saveFailed) toast("Couldn't save your place. Check your connection."); saveFailed = true;
+      });
+    }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flushPlace(); });
+    /* Swap: a shuffled card is traded for a random one from the same deck. A guided card is left out and the
+       cards after it move up, with the next unread card added at the end, so the order still holds. */
+    function swap() {
+      const c = cards[i]; if (!c || hidden) return;
+      const before = { cards: cards.slice(), i, far, maxSeen, passed: { ...passed }, gone: gone.slice() };
+      const used = x => cards.concat(gone).some(y => y.deckId === x.deckId && y.idx === x.idx);
+      const pool = id => cardsOf(DECKS[id], PROMPTS[id] || []);
+      let short = false;
+      if (!c.seq) {
+        const x = shuffle(pool(c.deckId).filter(y => !used(y)))[0];
+        if (!x) { toast("No other cards left in this deck"); return; }
+        cards[i] = x;
+      } else {
+        const last = onward && !place.per ? cards[cards.length - 1] : cards.filter(y => y.deckId === c.deckId).pop();
+        let x = pool(last.deckId)[last.idx + 1];
+        if (!x && onward && !place.per) {
+          const ids = ARCS[place.arcId].decks, id = ids.slice(ids.indexOf(last.deckId) + 1).find(d => Places.rest(base, d) > 0);
+          if (id) x = pool(id)[Places.from(base, id)];
+        }
+        if (!x && cards.length === 1) { toast("No other cards left in this phase"); return; }
+        if (x) cards.splice(cards.indexOf(last) + 1, 0, { ...x, seq: true }); else short = true;
+        cards.splice(i, 1);
+        passed[c.deckId] = Math.max(passed[c.deckId] || 0, c.idx + 1);
+        if (i < far) far--;
+        maxSeen = Math.min(maxSeen, cards.length);
+      }
+      gone.push(c); undo = before;
+      if (short) toast("No more cards in this phase to add, so the session is one card shorter");
+      keepPlace(); render(true);
+    }
+    function undoSwap() {
+      if (!undo) return;
+      ({ cards, i, far, maxSeen, passed, gone } = undo); undo = null;
+      keepPlace(); render(true);
+    }
+    function go(n) {
+      i = Math.max(0, Math.min(cards.length, n)); hidden = false; undo = null;
+      maxSeen = Math.max(maxSeen, Math.min(i + 1, cards.length));
+      if (i > far) { far = i; keepPlace(); }
+      render(true);
+    }
     function render(enter) {
       const done = i >= cards.length, c = cards[i];
       el.innerHTML = `
@@ -1087,26 +1276,31 @@
           <button class="rbtn" data-r="close">End session</button>
         </div>
         <div class="runner-stage">
-          ${done ? `<div class="runner-done"><h2>That's the last card.</h2><div class="runner-controls"><button class="rbtn" data-r="prev">Back to last card</button><button class="rbtn primary" data-r="close">End session</button></div></div>`
+          ${done ? `<div class="runner-done"><h2>That's the last card.</h2>${place ? `<p>${place.done ? "You've reached the end of this guided deck." : `Next time, continue from the ${esc(markName(place))}.`}</p>` : ""}<div class="runner-controls"><button class="rbtn" data-r="prev">Back to last card</button><button class="rbtn primary" data-r="close">End session</button></div></div>`
           : `<div class="rcard${enter ? " enter" : ""}${hidden ? " dim" : ""}" aria-live="polite">
               <p class="q">${hidden ? "Card hidden" : esc(c.q)}</p>
-              <div class="src">${esc(c.deck)}</div></div>`}
+              <div class="src">${esc(c.deck)}</div>${undo ? `<button class="undo" data-r="undo">Card swapped. Undo</button>` : ""}</div>`}
         </div>
         ${done ? "" : `<div class="runner-controls">
           <button class="rbtn" data-r="prev" ${i === 0 ? "disabled" : ""}>Previous</button>
           <button class="rbtn" data-r="hide" aria-pressed="${hidden}">${hidden ? "Show card" : "Hide card"}</button>
+          <button class="rbtn" data-r="swap" ${hidden ? "disabled" : ""}>Swap card</button>
           <button class="rbtn primary" data-r="next">${i === cards.length - 1 ? "Finish" : "Next card"}</button>
         </div>
-        <p class="hint">Keyboard: → or Space for next, ← for previous, H to hide, Esc to end.</p>`}`;
+        <p class="hint">Keyboard: → or Space for next, ← for previous, H to hide, S to swap, Esc to end.${place ? ` Your place: ${esc(markName(place))}.` : ""}</p>`}`;
       const f = el.querySelector('[data-r="next"]') || el.querySelector('[data-r="close"]:last-of-type');
       if (f) f.focus({ preventScroll: true });
     }
     function onKey(e) {
       if (el.hidden) return;
+      // Space presses the button in focus, except on "Next card", where it moves on either way.
+      const btn = e.key === " " && document.activeElement && document.activeElement.closest("#runner [data-r]");
+      if (btn && btn.dataset.r !== "next") return;
       if (e.key === "Escape") { e.preventDefault(); close(); }
       else if ((e.key === "ArrowRight" || e.key === " ") && i < cards.length) { e.preventDefault(); go(i + 1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); go(i - 1); }
       else if (e.key.toLowerCase() === "h" && i < cards.length) { hidden = !hidden; render(false); }
+      else if (e.key.toLowerCase() === "s" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) swap();
       else if (e.key === "Tab") { // keep focus inside the dialog
         const f = [...el.querySelectorAll("button:not([disabled])")]; if (!f.length) return;
         const first = f[0], last = f[f.length - 1];
@@ -1120,6 +1314,8 @@
       if (a === "next") go(i + 1);
       else if (a === "prev") go(i - 1);
       else if (a === "hide") { hidden = !hidden; render(false); }
+      else if (a === "swap") swap();
+      else if (a === "undo") undoSwap();
       else if (a === "close") close();
       else if (a === "fs") {
         const p = document.fullscreenElement ? document.exitFullscreen() : (el.requestFullscreen ? el.requestFullscreen() : null);
@@ -1140,8 +1336,7 @@
       addToPlan(d.id, Math.min(5, d.count));
     }
     if (b.dataset.action === "run-deck") {
-      const items = [{ deckId: d.id, count: d.count }];
-      Runner.open(await buildCards(items, "ordered"), d.name, items);
+      Places.start(ARCS[d.arcId], [{ deckId: d.id, count: d.count }], d.name, { deckId: d.id });
     }
   });
   $("#pref-theme").onclick = () => togglePref("light");
