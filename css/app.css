@@ -407,3 +407,7 @@ dialog.caution > .actions { margin: 0; padding: .9rem 1.4rem 1.1rem; border-top:
 .acc-agree { flex: 1 1 100%; align-items: flex-start; }
 .acc-agree[hidden] { display: none; }
 .acc-agree input { flex-shrink: 0; margin-top: .25em; }
+.acc-agree input:disabled, .acc-agree input:disabled + label { cursor: not-allowed; }
+.acc-agree input:disabled { opacity: .5; }
+.acc-lock { flex: 1 1 100%; margin: -.4rem 0 0; font-size: .92em; color: var(--muted); }
+.acc-lock[hidden] { display: none; }

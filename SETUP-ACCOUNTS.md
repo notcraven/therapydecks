@@ -50,7 +50,7 @@ Never put the **secret** or **service_role** key in `config.js`, in GitHub, or i
 
 Supabase's built-in email sender only delivers to people on your Supabase team and is capped at a couple of emails per hour, so test with the email you signed up to Supabase with.
 
-1. Open the site, go to **Account**, choose **Create an account**, enter your email, tick the box to agree to the Terms, and click **Create my account**.
+1. Open the site, go to **Account**, choose **Create an account**, enter your email, open the Terms and the Privacy Policy, tick the box, and click **Create my account**.
 2. Open the link in the same browser. You should land on the Account page, signed in, with Plan: Free.
 3. Save a session in the planner, then open the site in another browser and sign in there. The saved session should appear.
 

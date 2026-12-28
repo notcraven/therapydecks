@@ -162,6 +162,10 @@
 
   /* ---------- Agreement to the Terms (version: legal.js, table: supabase/terms.sql) ---------- */
   const Terms = {
+    // Opening a legal page, in any tab, is noted here. The sign-up box stays locked until both current versions were opened.
+    current: k => k === "terms" ? window.TERMS.version : window.LEGAL[k].updated || window.LEGAL_UPDATED,
+    markOpened(k) { if (k !== "terms" && k !== "privacy") return; const o = store.get("opened", {}); o[k] = this.current(k); store.set("opened", o); },
+    opened(k) { return store.get("opened", {})[k] === this.current(k); },
     // Remembers a ticked box until the emailed link is opened and there is an account to record it on.
     ticked(email) { store.set("agreed", { email: email.toLowerCase(), version: window.TERMS.version }); },
     async record(version) {
@@ -850,6 +854,19 @@
   }
 
   /* ---------- Account ---------- */
+  // Unlocks the agreement box once both pages were opened. Runs again when the person comes back from the other tab.
+  function syncAgree() {
+    const box = $("#acc-agree"), lock = $("#acc-lock"); if (!box) return;
+    const left = [["terms", "Terms of Service"], ["privacy", "Privacy Policy"]].filter(x => !Terms.opened(x[0])).map(x => x[1]);
+    box.disabled = left.length > 0;
+    if (left.length) box.checked = false;
+    const text = left.length ? `Open the ${left.join(" and the ")} to unlock this box.` : "You've opened both. You can tick the box now.";
+    if (lock.textContent !== text) lock.textContent = text;
+  }
+  window.addEventListener("storage", syncAgree);
+  window.addEventListener("focus", syncAgree);
+  document.addEventListener("visibilitychange", syncAgree);
+
   function renderAccount() {
     setTitle("Account");
     const t = currentTier();
@@ -866,7 +883,8 @@
             <div class="check"><input type="radio" name="acc-mode" id="acc-new" value="new"${creating ? " checked" : ""}><label for="acc-new">Create an account</label></div>
           </fieldset>
           <div class="field grow"><label for="acc-email">Email</label><input type="email" id="acc-email" autocomplete="email" required inputmode="email" aria-describedby="acc-msg"></div>
-          <div class="check acc-agree" id="acc-agree-row"${creating ? "" : " hidden"}><input type="checkbox" id="acc-agree" aria-describedby="acc-msg"><label for="acc-agree">I am at least 18, I agree to the <a href="#/terms" target="_blank">Terms of Service</a>, and I have read the <a href="#/privacy" target="_blank">Privacy Policy</a>.</label></div>
+          <div class="check acc-agree" id="acc-agree-row"${creating ? "" : " hidden"}><input type="checkbox" id="acc-agree" disabled aria-describedby="acc-lock acc-msg"><label for="acc-agree">I am at least 18, I agree to the <a href="#/terms" target="_blank">Terms of Service</a>, and I have read the <a href="#/privacy" target="_blank">Privacy Policy</a>.</label></div>
+          <p class="acc-lock" id="acc-lock" role="status"${creating ? "" : " hidden"}></p>
           <button class="btn btn-primary" id="acc-send" type="submit">${creating ? "Create my account" : "Email me a sign-in link"}</button>
         </form>
         <p id="acc-msg" role="status" aria-live="polite"></p>
@@ -908,16 +926,18 @@
     const form = $("#acc-form");
     const isNew = () => $("#acc-new").checked;
     const setMode = () => {
-      $("#acc-agree-row").hidden = !isNew();
+      $("#acc-agree-row").hidden = $("#acc-lock").hidden = !isNew();
       $("#acc-send").textContent = isNew() ? "Create my account" : "Email me a sign-in link";
       $("#acc-msg").textContent = "";
     };
+    if (form) syncAgree();
     if (form) form.querySelectorAll('[name="acc-mode"]').forEach(r => r.addEventListener("change", setMode));
     if (form) form.addEventListener("submit", async e => {
       e.preventDefault();
       const create = isNew();
       const email = $("#acc-email").value.trim(), msg = $("#acc-msg"), btn = $("#acc-send");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = "Enter a valid email address."; $("#acc-email").focus(); return; }
+      if (create && $("#acc-agree").disabled) { msg.textContent = "Open the Terms of Service and the Privacy Policy first. Then you can tick the box."; $("#acc-agree-row a").focus(); return; }
       if (create && !$("#acc-agree").checked) { msg.textContent = "To create an account, tick the box to agree to the Terms."; $("#acc-agree").focus(); return; }
       btn.disabled = true; msg.textContent = "Sending…";
       const { error } = await Auth.sendLink(email, create);
@@ -927,7 +947,7 @@
       if (!create && error && (error.code === "otp_disabled" || /signups not allowed/i.test(error.message))) {
         $("#acc-new").checked = true; setMode();
         msg.textContent = "There's no account for that email yet. Agree to the Terms to create one, or check the spelling.";
-        $("#acc-agree").focus(); return;
+        ($("#acc-agree").disabled ? $("#acc-agree-row a") : $("#acc-agree")).focus(); return;
       }
       msg.textContent = error ? "Couldn't send the link: " + error.message : "Check your email for a sign-in link from TherapyDecks. It may take a minute, and it can land in spam.";
     });
@@ -944,7 +964,7 @@
     };
     const wipe = $("#acc-wipe"); if (wipe) wipe.onclick = async () => {
       if (!(await ask("Erase saved sessions, history, planner, and settings on this device?", "Erase"))) return;
-      ["plan", "saved", "history", "prefs", "previewTier", "planMode", "cautions"].forEach(k => { try { localStorage.removeItem("td." + k); } catch (e) { /* ignore */ } });
+      ["plan", "saved", "history", "prefs", "previewTier", "planMode", "cautions", "agreed", "opened"].forEach(k => { try { localStorage.removeItem("td." + k); } catch (e) { /* ignore */ } });
       applyPrefs(); updatePlannerCount(); renderAccount(); toast("Erased");
     };
   }
@@ -979,6 +999,7 @@
   function renderLegal(r) {
     const page = (window.LEGAL || {})[r.parts[0]];
     if (!page) return renderNotFound();
+    Terms.markOpened(r.parts[0]);
     setTitle(page.title);
     const other = [["terms", "Terms of Service"], ["privacy", "Privacy Policy"], ["refunds", "Refund Policy"]].filter(x => x[0] !== r.parts[0]);
     main.innerHTML = `<article class="legal"><h1>${esc(page.title)}</h1><p class="muted">Last updated ${esc(page.updated || window.LEGAL_UPDATED)}</p>${page.html}
