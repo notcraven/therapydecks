@@ -912,7 +912,7 @@
         <div class="runner-top">
           <strong>${esc(title)}</strong><span class="spacer"></span>
           <span aria-live="polite">${done ? "Finished" : `Card ${i + 1} of ${cards.length}`}</span>
-          <button class="rbtn" data-r="fs">${document.fullscreenElement ? "Exit full screen" : "Full screen"}</button>
+          ${el.requestFullscreen ? `<button class="rbtn" data-r="fs">${document.fullscreenElement ? "Exit full screen" : "Full screen"}</button>` : ""}
           <button class="rbtn" data-r="close">End session</button>
         </div>
         <div class="runner-stage">
@@ -955,6 +955,8 @@
         if (p && p.then) p.then(() => render(false)).catch(() => toast("Full screen isn't available here"));
       }
     });
+    // The browser's Back button changes the page underneath, so end the session instead of leaving it on top.
+    window.addEventListener("hashchange", () => { if (!el.hidden) close(); });
     return { open };
   })();
 
