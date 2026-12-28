@@ -238,6 +238,17 @@ mark { background: var(--yellow); color: var(--ink); padding: 0 .15em; }
 .plan-list { list-style: none; padding: 0; display: grid; gap: .9rem; }
 .plan-list li { background: var(--card); border: var(--border); box-shadow: 4px 4px 0 var(--edge); padding: .75rem 1rem; display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
 .plan-list .name { flex: 1 1 220px; font-weight: 800; }
+.place-note { display: block; font-weight: 600; font-size: .92em; margin-top: .3rem; }
+.linkish { font: inherit; color: inherit; background: none; border: 0; padding: .2em; text-decoration: underline; cursor: pointer; }
+/* On phones each saved session becomes a block, so its buttons stay on screen. */
+@media (max-width: 640px) {
+  .stack, .stack tbody, .stack tr, .stack td { display: block; }
+  .stack thead { display: none; }
+  .stack tr { border-bottom: 2px solid color-mix(in srgb, var(--edge) 25%, transparent); padding: .6rem 0; }
+  .stack tr:last-child { border-bottom: 0; }
+  table.stack td { border: 0; padding: .3em .9em; }
+  .stack td[data-label]::before { content: attr(data-label) ": "; font-weight: 800; }
+}
 .places { margin: 1.5rem 0; }
 .places .name .muted { font-weight: 600; font-size: .92em; }
 .places .check input { width: 5.5em; }

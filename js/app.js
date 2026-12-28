@@ -216,6 +216,11 @@
       const { error } = await Auth.client.from("saved_sessions").insert({ name: s.name.slice(0, 120), items: s.items, mode: s.mode });
       if (error) this.fail(error);
     },
+    async updateSavedItems(id, items) {
+      if (!this.remote) { store.set("saved", store.get("saved", []).map(s => s.id === id ? { ...s, items } : s)); return; }
+      const { error } = await Auth.client.from("saved_sessions").update({ items }).eq("id", id);
+      if (error) throw error;
+    },
     async deleteSaved(id) {
       if (!this.remote) { store.set("saved", store.get("saved", []).filter(s => s.id !== id)); return; }
       const { error } = await Auth.client.from("saved_sessions").delete().eq("id", id);
@@ -846,13 +851,28 @@
     // Mixed mode shuffles standalone cards but keeps each guided phase together and in order.
     return (mode === "mixed" ? shuffle(blocks) : blocks).flat();
   }
+  /* Planned and saved sessions keep their own place in guided decks: each item's "from" is the number of cards
+     already behind you in that phase. Regular decks are drawn at random, so they have no place to keep. */
+  const isGuided = it => !!(DECKS[it.deckId] && DECKS[it.deckId].arc);
+  const itemFrom = it => isGuided(it) ? Math.min(it.from || 0, Places.size(it.deckId)) : 0;
+  const itemCount = it => isGuided(it) ? Math.min(+it.count || 0, Places.size(it.deckId) - itemFrom(it)) : +it.count || 0;
+  const fromTop = items => items.map(({ from, ...it }) => it);
+  // Moves the places in one list of items to match another, leaving the rest of the plan as it is.
+  const withPlaces = (items, moved) => items.map(it => { const m = moved.find(x => x.deckId === it.deckId); return m && m.from != null ? { ...it, from: m.from } : it; });
+  const itemPlace = it => itemFrom(it) >= Places.size(it.deckId) ? "every card done" : `next is card ${itemFrom(it) + 1} of ${Places.size(it.deckId)}`;
+  // save(items) stores the new places; after() redraws the page once the session has ended.
+  async function runItems(items, mode, title, save, after) {
+    const cards = await buildCards(items, mode);
+    if (!cards.length && items.some(it => itemFrom(it) > 0)) { toast("Every card here is done. Start over to run it again."); return; }
+    Runner.open(cards, title, items, { track: items.some(isGuided) ? { items, save, after } : null });
+  }
   function renderPlanner() {
     setTitle("Session Planner");
     const plan = getPlan(), mode = store.get("planMode", "mixed");
-    const total = plan.reduce((s, x) => s + (+x.count || 0), 0);
+    const total = plan.reduce((s, x) => s + itemCount(x), 0);
     main.innerHTML = `
       <h1>Session Planner</h1>
-      <p class="lede">Combine decks, choose how many cards to draw from each, then run the session or save it for later.</p>
+      <p class="lede">Combine decks, choose how many cards to draw from each, then run the session or save it for later. Guided decks pick up where the last run stopped.</p>
       <div class="picker">
         <div class="field"><label for="p-find">Add a deck</label><input type="search" id="p-find" placeholder="Type a deck or arc name" autocomplete="off" aria-controls="p-results"></div>
         <ul class="picker-results" id="p-results" hidden></ul>
@@ -860,7 +880,7 @@
       <h2>In this session</h2>
       ${plan.length ? `<ul class="plan-list">${plan.map((x, i) => {
         const d = DECKS[x.deckId]; if (!d) return "";
-        return `<li><span class="name"><a href="#/deck/${esc(d.id)}">${esc(d.name)}</a> ${tierBadge(d)}${sensitiveBadge(d)}</span>
+        return `<li><span class="name"><a href="#/deck/${esc(d.id)}">${esc(d.name)}</a> ${tierBadge(d)}${sensitiveBadge(d)}${itemFrom(x) ? `<span class="place-note">Your place: ${itemPlace(x)}. <button type="button" class="linkish" data-top="${i}" aria-label="Start ${esc(d.name)} over">Start over</button></span>` : ""}</span>
           <label class="check" for="pc-${i}">Cards <input type="number" id="pc-${i}" data-idx="${i}" min="1" max="${d.count}" value="${esc(x.count)}"></label>
           <button class="btn btn-ghost btn-small" data-move="${i}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(d.name)} up">↑</button>
           <button class="btn btn-ghost btn-small" data-move="${i}" data-dir="1" ${i === plan.length - 1 ? "disabled" : ""} aria-label="Move ${esc(d.name)} down">↓</button>
@@ -875,7 +895,7 @@
       </form>
       <div class="actions">
         <button class="btn btn-primary" id="p-run">Start session</button>
-        <span class="field" style="flex-direction:row;align-items:center;gap:.4rem"><label for="p-name" class="visually-hidden">Session name</label><input type="text" id="p-name" placeholder="Session name" maxlength="120" aria-describedby="p-name-note"><button class="btn btn-secondary" id="p-save">Save session</button></span>
+        <span class="field" style="flex-flow:row wrap;align-items:center;gap:.4rem"><label for="p-name" class="visually-hidden">Session name</label><input type="text" id="p-name" placeholder="Session name" maxlength="120" aria-describedby="p-name-note"><button class="btn btn-secondary" id="p-save">Save session</button></span>
         <button class="btn btn-ghost" id="p-clear">Clear planner</button>
       </div>
       <p class="muted" id="p-name-note">Name sessions by theme or date. Leave out client names and initials.</p>` : `<div class="empty">No decks yet. Add one above, or use “+ Planner” in the Deck Library.</div>`}`;
@@ -908,11 +928,14 @@
       p[inp.dataset.idx].count = Math.max(1, Math.min(d.count, +inp.value || 1)); setPlan(p); renderPlanner();
     }));
     main.querySelectorAll("[data-remove]").forEach(b => b.onclick = () => { const p = getPlan(); p.splice(+b.dataset.remove, 1); setPlan(p); renderPlanner(); });
+    main.querySelectorAll("[data-top]").forEach(b => b.onclick = () => { const p = getPlan(); delete p[+b.dataset.top].from; setPlan(p); renderPlanner(); $("#p-run").focus(); });
     main.querySelectorAll("[data-move]").forEach(b => b.onclick = () => {
       const p = getPlan(), i = +b.dataset.move, j = i + +b.dataset.dir; [p[i], p[j]] = [p[j], p[i]]; setPlan(p); renderPlanner();
     });
     main.querySelectorAll('input[name="pm"]').forEach(r => r.onchange = () => store.set("planMode", r.value));
-    $("#p-run").onclick = async () => Runner.open(await buildCards(getPlan(), store.get("planMode", "mixed")), "Planned session", getPlan());
+    $("#p-run").onclick = () => runItems(getPlan(), store.get("planMode", "mixed"), "Planned session",
+      async moved => setPlan(withPlaces(getPlan(), moved)),
+      () => { if (parseHash().parts[0] !== "planner") return; const name = $("#p-name") ? $("#p-name").value : ""; renderPlanner(); if ($("#p-name")) { $("#p-name").value = name; $("#p-run").focus(); } });
     $("#p-save").onclick = async () => {
       const name = $("#p-name").value.trim() || "Session " + new Date().toLocaleDateString();
       const btn = $("#p-save"); btn.disabled = true;
@@ -931,18 +954,27 @@
   }
   async function renderSaved() {
     setTitle("Saved Sessions");
-    main.innerHTML = `<h1>Saved Sessions</h1><p class="lede">Session plans you saved from the planner. Each run draws a fresh random set from the same decks.</p>${whereNote()}<div id="sv"><p class="loading">Loading…</p></div>`;
+    main.innerHTML = `<h1>Saved Sessions</h1><p class="lede">Session plans you saved from the planner. Each run draws a fresh random set from regular decks and picks up where you left off in guided ones. If you use a plan with more than one client, save a copy for each so their places stay separate. Name copies by theme or number and leave out client names and initials.</p>${whereNote()}<div id="sv"><p class="loading">Loading…</p></div>`;
     let saved;
     try { saved = await Data.listSaved(); } catch (e) { $("#sv").innerHTML = `<div class="empty">Couldn't load saved sessions.</div>`; return; }
     if (parseHash().parts[0] !== "saved") return;
-    $("#sv").innerHTML = saved.length ? `<table class="simple"><thead><tr><th scope="col">Session</th><th scope="col">Decks</th><th scope="col">Cards</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+    $("#sv").innerHTML = saved.length ? `<table class="simple stack"><thead><tr><th scope="col">Session</th><th scope="col">Decks</th><th scope="col">Cards</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
         ${saved.map(s => `<tr><td><strong>${esc(s.name)}</strong><br><span class="muted">${new Date(s.created).toLocaleDateString()}</span></td>
-          <td>${s.items.map(it => DECKS[it.deckId] ? esc(DECKS[it.deckId].name) : "").filter(Boolean).join(", ")}</td>
-          <td>${s.items.reduce((a, b) => a + (+b.count || 0), 0)}</td>
-          <td><div class="actions" style="margin:0"><button class="btn btn-primary btn-small" data-run="${esc(s.id)}">Run</button><button class="btn btn-secondary btn-small" data-edit="${esc(s.id)}">Edit in planner</button><button class="btn btn-ghost btn-small" data-del="${esc(s.id)}">Delete</button></div></td></tr>`).join("")}
+          <td>${s.items.map(it => DECKS[it.deckId] ? esc(DECKS[it.deckId].name) + (itemFrom(it) ? ` <span class="muted">(${itemPlace(it)})</span>` : "") : "").filter(Boolean).join(", ")}</td>
+          <td data-label="Cards">${s.items.reduce((a, b) => a + itemCount(b), 0)}</td>
+          <td><div class="actions" style="margin:0"><button class="btn btn-primary btn-small" data-run="${esc(s.id)}">${s.items.some(itemFrom) ? "Continue" : "Run"}</button>${s.items.some(itemFrom) ? `<button class="btn btn-secondary btn-small" data-over="${esc(s.id)}">Start over</button>` : ""}<button class="btn btn-secondary btn-small" data-edit="${esc(s.id)}">Edit in planner</button><button class="btn btn-ghost btn-small" data-del="${esc(s.id)}">Delete</button></div></td></tr>`).join("")}
       </tbody></table>` : `<div class="empty">Nothing saved yet. Build a session in the <a href="#/planner">Session Planner</a> and choose “Save session.”</div>`;
     const find = id => saved.find(s => s.id === id);
-    main.querySelectorAll("[data-run]").forEach(b => b.onclick = async () => { const s = find(b.dataset.run); Runner.open(await buildCards(s.items, s.mode), s.name, s.items); });
+    const run = (s, items) => runItems(items, s.mode, s.name, moved => Data.updateSavedItems(s.id, withPlaces(items, moved)),
+      async () => { if (parseHash().parts[0] !== "saved") return; await renderSaved(); const b = [...main.querySelectorAll("[data-run]")].find(x => x.dataset.run === s.id); if (b) b.focus(); });
+    main.querySelectorAll("[data-run]").forEach(b => b.onclick = () => { const s = find(b.dataset.run); run(s, s.items); });
+    main.querySelectorAll("[data-over]").forEach(b => b.onclick = async () => {
+      const s = find(b.dataset.over);
+      if (!(await ask(`Start “${s.name}” over? Its place in the guided decks goes back to the first card.`, "Start over"))) return;
+      const items = fromTop(s.items);
+      try { await Data.updateSavedItems(s.id, items); } catch (e) { console.error(e); toast("Couldn't reach your account. Try again in a moment."); return; }
+      s.items = items; run(s, items);
+    });
     main.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { const s = find(b.dataset.edit); setPlan(s.items.slice()); store.set("planMode", s.mode); location.hash = "#/planner"; });
     main.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
       if (!(await ask("Delete this saved session?", "Delete"))) return;
@@ -1179,13 +1211,13 @@
   const Runner = (() => {
     const el = $("#runner");
     let cards = [], i = 0, title = "", items = [], hidden = false, returnFocus = null, maxSeen = 0;
-    let place = null, base = null, onward = false, passed = {}, gone = [], undo = null, saving = Promise.resolve(), saveTimer = 0, saveFailed = false;
+    let place = null, base = null, track = null, moved = null, onward = false, passed = {}, gone = [], undo = null, saving = Promise.resolve(), saveTimer = 0, saveFailed = false;
     // Resolves true once the session is on screen, false if there was nothing to draw or a caution was declined.
     async function open(list, t, its, opts = {}) {
       if (!list.length) { toast(needsAccount() ? "Create a free account or sign in to run a session" : "No cards to draw. Check your plan or deck access."); return false; }
       if (!(await showCautions((its || []).map(x => cautionOf(DECKS[x.deckId]))))) return false;
       cards = list; i = 0; title = t; items = its || []; hidden = false; maxSeen = 1;
-      place = opts.place || null; base = null; onward = !!opts.onward; passed = {}; gone = []; undo = null; saveFailed = false; far = 0;
+      place = opts.place || null; base = null; track = opts.track || null; moved = null; onward = !!opts.onward; passed = {}; gone = []; undo = null; saveFailed = false; far = 0;
       if (place) { base = { ...place, reached: { ...place.reached } }; if (place.id) keepPlace(); }
       returnFocus = document.activeElement;
       el.hidden = false; document.body.style.overflow = "hidden";
@@ -1194,7 +1226,8 @@
       return true;
     }
     function close() {
-      const left = place; // the bookmark this session was using, if any
+      const left = place, t = track; // the bookmark, or the planned or saved session, this run was using
+      if (t) { const changed = !!moved; flushPlace(); saving.then(() => { if (changed && !saveFailed) toast("Place saved for next time"); t.after(); }); }
       if (left) { flushPlace(); saving.then(() => { if (saveFailed) return; if (left.id) toast("Place saved: " + markName(left)); showPlaces(ARCS[left.arcId]); }); }
       logHistory();
       el.hidden = true; document.body.style.overflow = "";
@@ -1211,6 +1244,14 @@
     /* The bookmark follows the furthest card reached. A fresh start gets one only after its first card, so a quick look leaves nothing behind. */
     let far = 0;
     function keepPlace() {
+      if (track) {
+        const at = { ...passed };
+        cards.slice(0, far + 1).forEach((c, k) => { if (c.seq) at[c.deckId] = Math.max(at[c.deckId] || 0, k < far ? c.idx + 1 : c.idx); });
+        const now = track.items.map(it => isGuided(it) ? { ...it, from: Math.max(it.from || 0, at[it.deckId] || 0) } : it);
+        if (!moved && !now.some((it, k) => (it.from || 0) !== (track.items[k].from || 0))) return;
+        moved = now; clearTimeout(saveTimer); saveTimer = setTimeout(flushPlace, 700);
+        return;
+      }
       if (!place || !(place.id || far > 0 || Object.keys(passed).length)) return;
       Object.assign(place, Places.at(base, cards, far, passed), { id: place.id, mark: place.mark });
       clearTimeout(saveTimer); saveTimer = setTimeout(flushPlace, 700);
@@ -1218,9 +1259,9 @@
     function flushPlace() {
       if (!saveTimer) return;
       clearTimeout(saveTimer); saveTimer = 0;
-      const p = place;
+      const p = place, t = track, m = moved;
       // One save at a time, so the first one's id is known before the next.
-      saving = saving.then(() => Data.savePlace(p)).then(() => { saveFailed = false; }, e => {
+      saving = saving.then(() => t ? t.save(m) : Data.savePlace(p)).then(() => { saveFailed = false; }, e => {
         console.error(e); if (!saveFailed) toast("Couldn't save your place. Check your connection."); saveFailed = true;
       });
     }
@@ -1276,7 +1317,7 @@
           <button class="rbtn" data-r="close">End session</button>
         </div>
         <div class="runner-stage">
-          ${done ? `<div class="runner-done"><h2>That's the last card.</h2>${place ? `<p>${place.done ? "You've reached the end of this guided deck." : `Next time, continue from the ${esc(markName(place))}.`}</p>` : ""}<div class="runner-controls"><button class="rbtn" data-r="prev">Back to last card</button><button class="rbtn primary" data-r="close">End session</button></div></div>`
+          ${done ? `<div class="runner-done"><h2>That's the last card.</h2>${place ? `<p>${place.done ? "You've reached the end of this guided deck." : `Next time, continue from the ${esc(markName(place))}.`}</p>` : moved ? "<p>Your place in the guided cards is saved for next time.</p>" : ""}<div class="runner-controls"><button class="rbtn" data-r="prev">Back to last card</button><button class="rbtn primary" data-r="close">End session</button></div></div>`
           : `<div class="rcard${enter ? " enter" : ""}${hidden ? " dim" : ""}" aria-live="polite">
               <p class="q">${hidden ? "Card hidden" : esc(c.q)}</p>
               <div class="src">${esc(c.deck)}</div>${undo ? `<button class="undo" data-r="undo">Card swapped. Undo</button>` : ""}</div>`}
