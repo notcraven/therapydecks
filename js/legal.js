@@ -1,6 +1,9 @@
 /* TherapyDecks legal pages. Plain HTML strings rendered by app.js at #/terms, #/privacy and #/refunds.
    Update LEGAL_UPDATED whenever the wording changes, or give one page its own "updated" date. */
 window.LEGAL_UPDATED = "December 14, 2026";
+/* The Terms people agree to when they create an account. The version is saved with each agreement, so change it
+   to the new date whenever the Terms change. People who already agreed to an older version are not asked again. */
+window.TERMS = { version: "2026-12-14" };
 window.LEGAL = {
 
 terms: { title: "Terms of Service", html: `
@@ -74,6 +77,7 @@ privacy: { title: "Privacy Policy", updated: "December 28, 2026", html: `
 <ul>
   <li><strong>Your email address,</strong> when you create an account. It's used to sign you in, to send messages about your account and billing, and to answer you when you write.</li>
   <li><strong>Your plan and billing status:</strong> which plan you're on, trial and renewal dates, and a Stripe customer ID that links your account to your payments.</li>
+  <li><strong>Your agreement to the Terms:</strong> which version you agreed to and when.</li>
   <li><strong>Saved sessions and session history,</strong> when you're signed in: the names you give saved sessions, the decks and prompts in them, and a record of sessions you run (title, decks, prompts shown, and the date).</li>
 </ul>
 <p>Card details are entered on Stripe's checkout and billing pages. TherapyDecks never sees or stores your full card number.</p>

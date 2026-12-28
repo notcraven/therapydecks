@@ -401,3 +401,9 @@ dialog.caution > .actions { margin: 0; padding: .9rem 1.4rem 1.1rem; border-top:
 #at-care { scroll-margin-top: 6rem; }
 .caution-box a[href^="tel"], .caution-help a[href^="tel"] { white-space: nowrap; }
 @media (max-width: 480px) { dialog.caution > .actions .btn { text-align: center; justify-content: center; } }
+
+/* ---------- Agreeing to the Terms ---------- */
+.acc-mode { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; flex: 1 1 100%; }
+.acc-agree { flex: 1 1 100%; align-items: flex-start; }
+.acc-agree[hidden] { display: none; }
+.acc-agree input { flex-shrink: 0; margin-top: .25em; }

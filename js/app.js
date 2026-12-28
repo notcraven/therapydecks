@@ -130,6 +130,7 @@
     },
     async afterSignIn() {
       await this.loadProfile();
+      await Terms.afterSignIn();
       await Data.migrateLocal();
       renderAuthStatus();
     },
@@ -152,11 +153,28 @@
       }
       location.href = data.url;
     },
-    async sendLink(email) {
+    async sendLink(email, create) {
       store.set("returnTo", location.hash && !location.hash.startsWith("#/account") ? location.hash : "#/account");
-      return this.client.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
+      return this.client.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: !!create } });
     },
     async signOut() { await this.client.auth.signOut(); this.user = null; this.profile = null; resetPrompts(); renderAuthStatus(); renderTrialBanner(); }
+  };
+
+  /* ---------- Agreement to the Terms (version: legal.js, table: supabase/terms.sql) ---------- */
+  const Terms = {
+    // Remembers a ticked box until the emailed link is opened and there is an account to record it on.
+    ticked(email) { store.set("agreed", { email: email.toLowerCase(), version: window.TERMS.version }); },
+    async record(version) {
+      const { error } = await Auth.client.from("terms_agreements").insert({ version });
+      return !error || error.code === "23505"; // already recorded
+    },
+    async afterSignIn() {
+      const a = store.get("agreed", null);
+      if (a && a.email === String(Auth.user.email).toLowerCase()) {
+        // If saving fails, the note stays in this browser and is tried again on the next visit.
+        if (await this.record(a.version)) store.set("agreed", null);
+      }
+    }
   };
   function daysLeft(iso) { return Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86400000)); }
   function renderTrialBanner() {
@@ -826,7 +844,7 @@
       }).join("")}</div>
       ${subscribed ? `<p class="muted" style="margin-top:1.5rem">Change plans, update your card, or cancel from <a href="#/account">your account</a>.</p>` : ""}
       <p class="muted" style="margin-top:1rem">Subscriptions renew monthly until canceled. See the <a href="#/terms">Terms</a> and <a href="#/refunds">Refund Policy</a>.</p>`;
-    main.querySelectorAll("[data-plan]").forEach(a => a.addEventListener("click", () => { store.set("wantPlan", a.dataset.plan); toast("Sign in first, then you'll go straight to checkout."); }));
+    main.querySelectorAll("[data-plan]").forEach(a => a.addEventListener("click", () => { store.set("wantPlan", a.dataset.plan); toast("Create an account or sign in first, then you'll go straight to checkout."); }));
     main.querySelectorAll("[data-checkout]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "Opening checkout…"; Auth.billing({ plan: b.dataset.checkout }).finally(() => { b.disabled = false; }); });
     main.querySelectorAll("[data-manage]").forEach(b => b.onclick = () => Auth.billing({ action: "portal" }));
   }
@@ -836,17 +854,22 @@
     setTitle("Account");
     const t = currentTier();
     const planName = id => (CFG.plans.find(p => p.id === id) || {}).name || id;
+    const creating = !!store.get("wantPlan", null); // came from a plan on the Pricing page
     let top;
     if (!Auth.enabled) {
       top = `<p class="lede">Accounts aren't connected yet. Everything you save stays in this browser.</p>`;
     } else if (!Auth.user) {
-      top = `<p class="lede">Sign in to keep saved sessions and history with you on any device. No password needed: we email you a one-time sign-in link.</p>
+      top = `<p class="lede">An account keeps saved sessions and history with you on any device. No password needed: we email you a one-time link.</p>
         <form class="filters" id="acc-form" novalidate>
+          <fieldset class="acc-mode"><legend class="visually-hidden">Do you have an account?</legend>
+            <div class="check"><input type="radio" name="acc-mode" id="acc-in" value="in"${creating ? "" : " checked"}><label for="acc-in">Sign in</label></div>
+            <div class="check"><input type="radio" name="acc-mode" id="acc-new" value="new"${creating ? " checked" : ""}><label for="acc-new">Create an account</label></div>
+          </fieldset>
           <div class="field grow"><label for="acc-email">Email</label><input type="email" id="acc-email" autocomplete="email" required inputmode="email" aria-describedby="acc-msg"></div>
-          <button class="btn btn-primary" id="acc-send" type="submit">Email me a sign-in link</button>
+          <div class="check acc-agree" id="acc-agree-row"${creating ? "" : " hidden"}><input type="checkbox" id="acc-agree" aria-describedby="acc-msg"><label for="acc-agree">I am at least 18, I agree to the <a href="#/terms" target="_blank">Terms of Service</a>, and I have read the <a href="#/privacy" target="_blank">Privacy Policy</a>.</label></div>
+          <button class="btn btn-primary" id="acc-send" type="submit">${creating ? "Create my account" : "Email me a sign-in link"}</button>
         </form>
         <p id="acc-msg" role="status" aria-live="polite"></p>
-        <p class="muted">By signing in, you agree to the <a href="#/terms">Terms of Service</a> and <a href="#/privacy">Privacy Policy</a>.</p>
         <p class="muted">Open the link in this same browser. Links expire after a short time; if one doesn't work, request a new one.</p>`;
     } else {
       const p = Auth.profile || { tier: "free" };
@@ -883,13 +906,29 @@
       ${Data.remote ? `<p class="muted">To delete your account and everything in it, email <a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>.</p>` : ""}`;
     const s = $("#acc-tier"); if (s) s.onchange = () => { store.set("previewTier", s.value); toast("Previewing as " + label("tier", s.value)); };
     const form = $("#acc-form");
+    const isNew = () => $("#acc-new").checked;
+    const setMode = () => {
+      $("#acc-agree-row").hidden = !isNew();
+      $("#acc-send").textContent = isNew() ? "Create my account" : "Email me a sign-in link";
+      $("#acc-msg").textContent = "";
+    };
+    if (form) form.querySelectorAll('[name="acc-mode"]').forEach(r => r.addEventListener("change", setMode));
     if (form) form.addEventListener("submit", async e => {
       e.preventDefault();
+      const create = isNew();
       const email = $("#acc-email").value.trim(), msg = $("#acc-msg"), btn = $("#acc-send");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = "Enter a valid email address."; $("#acc-email").focus(); return; }
+      if (create && !$("#acc-agree").checked) { msg.textContent = "To create an account, tick the box to agree to the Terms."; $("#acc-agree").focus(); return; }
       btn.disabled = true; msg.textContent = "Sending…";
-      const { error } = await Auth.sendLink(email);
+      const { error } = await Auth.sendLink(email, create);
       btn.disabled = false;
+      if (create && !error) Terms.ticked(email);
+      // Supabase's answer when someone signs in with an email that has no account.
+      if (!create && error && (error.code === "otp_disabled" || /signups not allowed/i.test(error.message))) {
+        $("#acc-new").checked = true; setMode();
+        msg.textContent = "There's no account for that email yet. Agree to the Terms to create one, or check the spelling.";
+        $("#acc-agree").focus(); return;
+      }
       msg.textContent = error ? "Couldn't send the link: " + error.message : "Check your email for a sign-in link from TherapyDecks. It may take a minute, and it can land in spam.";
     });
     main.querySelectorAll(".acc-billing").forEach(b => b.onclick = () => Auth.billing({ action: "portal" }));

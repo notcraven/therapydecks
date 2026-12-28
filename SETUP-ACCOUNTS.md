@@ -11,7 +11,7 @@ Sign-in uses a one-time email link. Until steps 1 to 5 are done, the site works 
 ## 2. Create the tables
 
 1. In the left sidebar, open **SQL Editor** and click **New query**.
-2. Open `supabase/schema.sql` from this project, copy all of it, paste it in, and click **Run**.
+2. Open `supabase/schema.sql` from this project, copy all of it, paste it in, and click **Run**. Then do the same with `supabase/terms.sql`, which records who agreed to the Terms.
 3. You should see "Success. No rows returned." Open **Table Editor** and confirm three tables: `profiles`, `saved_sessions`, `session_history`.
 
 ## 3. Tell Supabase where the site lives
@@ -50,7 +50,7 @@ Never put the **secret** or **service_role** key in `config.js`, in GitHub, or i
 
 Supabase's built-in email sender only delivers to people on your Supabase team and is capped at a couple of emails per hour, so test with the email you signed up to Supabase with.
 
-1. Open the site, go to **Account**, enter your email, and click **Email me a sign-in link**.
+1. Open the site, go to **Account**, choose **Create an account**, enter your email, tick the box to agree to the Terms, and click **Create my account**.
 2. Open the link in the same browser. You should land on the Account page, signed in, with Plan: Free.
 3. Save a session in the planner, then open the site in another browser and sign in there. The saved session should appear.
 
