@@ -3,10 +3,10 @@
 window.LEGAL_UPDATED = "December 14, 2026";
 /* The Terms people agree to when they create an account. The version is saved with each agreement, so change it
    to the new date whenever the Terms change. People who already agreed to an older version are not asked again. */
-window.TERMS = { version: "2026-12-14" };
+window.TERMS = { version: "2026-12-28" };
 window.LEGAL = {
 
-terms: { title: "Terms of Service", html: `
+terms: { title: "Terms of Service", updated: "December 28, 2026", html: `
 <p class="lede">These terms are the agreement between you and Cort Craven, an individual in Michigan who runs TherapyDecks ("TherapyDecks," "I," or "me"). By creating an account or using therapydecks.com, you agree to them. If you don't agree, please don't use the site.</p>
 
 <h2>1. Who TherapyDecks is for</h2>
@@ -40,33 +40,48 @@ terms: { title: "Terms of Service", html: `
 <p>If you'd like to use prompts in another way, such as a training or a publication, email me and ask.</p>
 
 <h2>6. Professional responsibility</h2>
-<p>The prompts are for general reflection. They are not assessment, diagnosis, or treatment, and they do not replace clinical judgment. You are responsible for deciding whether a prompt fits a client and your scope of practice, for informed consent, and for following the laws and ethics codes that apply to you. Review a deck before using it, especially decks marked with a content note or deep intensity. TherapyDecks is not a crisis service. In the US, anyone in crisis can call or text 988.</p>
+<p>The prompts are for general reflection. They are not assessment, diagnosis, or treatment, and they do not replace clinical judgment. You are responsible for deciding whether a prompt fits a client and your scope of practice, for informed consent, and for following the laws and ethics codes that apply to you. Review a deck before using it, especially decks marked "Caution," with a content note or with deep intensity. TherapyDecks is not a crisis service. In the US, anyone in crisis can call or text 988.</p>
 
-<h2>7. Keep client information out</h2>
+<h2 id="terms-sensitive">7. Sensitive topics</h2>
+<p>Some decks deal with subjects that can cause strong distress, such as suicide loss, trauma, abuse, eating and body image, addiction, serious illness, pregnancy loss and grief. They are marked "Caution." Each one explains why at the top of its page, and the same caution appears as a pop-up the first time you open the deck on a device. These marks are a guide. A deck without one can still bring up strong feelings.</p>
+<p>If you use a sensitive deck with other people, you agree to:</p>
+<ul>
+  <li>read the caution and the cards first, and leave out any that don't fit the person;</li>
+  <li>stay within your training and scope of practice, and refer to someone qualified when a topic is beyond it;</li>
+  <li>tell people what the topic is and get their consent before you begin;</li>
+  <li>let anyone skip a card, pause or stop, without having to explain;</li>
+  <li>have a plan for what you'll do if someone is distressed or at risk, and follow the crisis, safeguarding and reporting duties that apply to you.</li>
+</ul>
+<p>Decks written for children and teens are for a responsible adult to choose and lead. You decide whether a card suits a young person's age and situation.</p>
+<p>If you use a sensitive deck on your own, go at your own pace and stop if it feels like too much. The cards don't replace care from a doctor or therapist, and some cautions advise using a deck only with a clinician.</p>
+<p>No one at TherapyDecks sees your sessions or can respond in an emergency. If someone may be in danger in the US, call or text 988, or call 911 if the danger is immediate. Outside the US, contact your local emergency number. The support lines shown on the site are run by other organizations, and their numbers and hours can change.</p>
+<p>When you choose "I understand" on a caution, you confirm that you have read it.</p>
+
+<h2>8. Keep client information out</h2>
 <p>TherapyDecks is not built to store health information. I don't sign business associate agreements, and the site is not set up to meet HIPAA requirements for client records. Don't enter client names or other details that could identify a client, including in saved session names. Use initials or a code if you need one.</p>
 
-<h2>8. Acceptable use</h2>
+<h2>9. Acceptable use</h2>
 <p>Don't use TherapyDecks to break the law, to get into accounts or systems that aren't yours, to interfere with the site or its security, or to harass anyone.</p>
 
-<h2>9. Changes to the service</h2>
+<h2>10. Changes to the service</h2>
 <p>I may add, change, or retire decks and features. If I stop offering paid plans altogether, I'll give you at least 30 days' notice and refund any unused part of a paid month.</p>
 
-<h2>10. Ending your use</h2>
+<h2>11. Ending your use</h2>
 <p>You can stop using TherapyDecks at any time. To delete your account, email <a href="mailto:hello@therapydecks.com">hello@therapydecks.com</a>. I may suspend or close an account that breaks these terms. Where possible, I'll tell you first and give you a chance to fix the problem.</p>
 
-<h2>11. Disclaimer</h2>
+<h2>12. Disclaimer</h2>
 <p>TherapyDecks is provided "as is" and "as available." To the fullest extent the law allows, I make no warranties of any kind, including warranties of merchantability, fitness for a particular purpose, and non-infringement. I don't promise the site will always be available or error free.</p>
 
-<h2>12. Limit of liability</h2>
+<h2>13. Limit of liability</h2>
 <p>To the fullest extent the law allows, I am not liable for indirect, incidental, special, consequential, or punitive damages, or for lost profits, data, or business. My total liability for any claim about TherapyDecks is limited to the amount you paid me in the 12 months before the claim. Some places don't allow these limits, so some of them may not apply to you.</p>
 
-<h2>13. Governing law</h2>
+<h2>14. Governing law</h2>
 <p>These terms are governed by the laws of the State of Michigan, apart from its conflict-of-law rules. Any dispute will be handled in the state or federal courts serving Genesee County, Michigan, unless the law where you live requires otherwise. Please email me first; most problems can be solved that way.</p>
 
-<h2>14. Changes to these terms</h2>
+<h2>15. Changes to these terms</h2>
 <p>If I make a significant change, I'll post it here and email account holders before it takes effect. Continuing to use TherapyDecks after that means you accept the new terms.</p>
 
-<h2>15. Contact</h2>
+<h2>16. Contact</h2>
 <p>Email <a href="mailto:hello@therapydecks.com">hello@therapydecks.com</a>.</p>
 ` },
 
