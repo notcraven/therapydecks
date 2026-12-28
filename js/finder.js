@@ -2,7 +2,7 @@
    Topic tags and descriptions live in finder-data.js. Answers stay in memory only: nothing is stored or sent. */
 window.DeckFinder = function (ctx) {
   "use strict";
-  const { $, main, esc, plural, label, setTitle, canOpen, tierBadge, sensitiveBadge, DECKS, getCatalog } = ctx;
+  const { $, main, esc, plural, label, setTitle, canOpen, onPlan, needsAccount, tierBadge, sensitiveBadge, DECKS, getCatalog } = ctx;
   const F = window.FINDER;
   const TOPIC = Object.fromEntries(F.topics.map(t => [t.id, t]));
   const MAX_TOPICS = 3, FIRST_SHOWN = 6, MOST_SHOWN = 12;
@@ -83,7 +83,7 @@ window.DeckFinder = function (ctx) {
       if (s.format && s.format !== "any") n += it.kind === s.format ? 5 : -5;
       out.push({ it, n, hits });
     }
-    out.sort((a, b) => b.n - a.n || canOpen(b.it.x) - canOpen(a.it.x) || a.it.x.name.localeCompare(b.it.x.name));
+    out.sort((a, b) => b.n - a.n || onPlan(b.it.x) - onPlan(a.it.x) || a.it.x.name.localeCompare(b.it.x.name));
     // Every topic picked gets at least one deck that is mainly about it on the first screen.
     s.topics.forEach(t => {
       const covers = r => r.it.main.includes(t);
@@ -226,7 +226,7 @@ window.DeckFinder = function (ctx) {
     </article>`;
   }
   function results() {
-    const all = rank(S), locked = all.some(r => !canOpen(r.it.x)), pool = S.openOnly ? all.filter(r => canOpen(r.it.x)) : all;
+    const all = rank(S), locked = all.some(r => !onPlan(r.it.x)), pool = S.openOnly ? all.filter(r => onPlan(r.it.x)) : all;
     const shown = pool.slice(0, S.more ? MOST_SHOWN : FIRST_SHOWN), w = by(WHO, S.who), clin = S.who === "clinician";
     const notes = [], depth = by(DEPTH, S.depth || "any"), fmt = S.format && S.format !== "any" ? S.format : null;
     if (S.topics.includes("harm")) notes.push(HARM_NOTE);
@@ -234,9 +234,9 @@ window.DeckFinder = function (ctx) {
     if (shown.length && fmt && !shown.some(r => r.it.kind === fmt)) notes.push(`<p class="find-msg">${fmt === "arc" ? "There's no guided series on this yet, so here are pick-and-mix cards." : "There are no pick-and-mix cards on this yet, so here's a guided series."}</p>`);
     // Someone on a plan that opens none of the matches still gets something to use today.
     let free = "";
-    if (shown.length && !shown.some(r => canOpen(r.it.x))) {
-      const open = all.find(r => canOpen(r.it.x)) || rank({ who: S.who, topics: ["start", "values", "friends", "worth"], depth: "any" }).find(r => canOpen(r.it.x));
-      if (open) free = `<h2>Open today on your plan</h2><p class="muted">${open.hits.some(t => S.topics.includes(t)) ? "The matches above need a paid plan. This one touches on what you picked, and you can use it now." : "The matches above need a paid plan. This is a general deck you can use now while you decide."}</p><div class="grid">${card({ it: open.it, hits: open.hits }, false)}</div>`;
+    if (shown.length && !shown.some(r => onPlan(r.it.x))) {
+      const open = all.find(r => onPlan(r.it.x)) || rank({ who: S.who, topics: ["start", "values", "friends", "worth"], depth: "any" }).find(r => onPlan(r.it.x));
+      if (open) free = `<h2>${needsAccount() ? "Free with an account" : "Open today on your plan"}</h2><p class="muted">${open.hits.some(t => S.topics.includes(t)) ? `The matches above need a paid plan. This one touches on what you picked, and ${needsAccount() ? "it's free with an account" : "you can use it now"}.` : `The matches above need a paid plan. This is a general deck ${needsAccount() ? "that's free with an account" : "you can use now while you decide"}.`}</p><div class="grid">${card({ it: open.it, hits: open.hits }, false)}</div>`;
     }
     const edit = (step, text) => `<button type="button" class="find-edit" data-back="${step}">${esc(text)}<span class="visually-hidden">, change this answer</span></button>`;
     main.innerHTML = `
@@ -244,7 +244,7 @@ window.DeckFinder = function (ctx) {
       <h1>Decks for ${esc(w.phrase)}</h1>
       <div class="find-answers" role="group" aria-label="Your answers. Choose one to change it.">${edit(1, w.label)}${edit(2, S.topics.map(t => TOPIC[t].label).join(" + "))}${clin ? "" : edit(3, depth.label) + edit(4, by(FORMAT, S.format || "any").label)}</div>
       ${notes.join("")}
-      ${locked ? `<div class="check find-open"><input type="checkbox" id="find-openonly"${S.openOnly ? " checked" : ""}><label for="find-openonly">Only show decks on my plan</label></div>` : ""}
+      ${locked ? `<div class="check find-open"><input type="checkbox" id="find-openonly"${S.openOnly ? " checked" : ""}><label for="find-openonly">${needsAccount() ? "Only show free decks" : "Only show decks on my plan"}</label></div>` : ""}
       ${shown.length ? `<div class="grid find-results">${shown.map((r, i) => card(r, i === 0)).join("")}</div>` : `<div class="empty">${S.openOnly ? "No matches are on your plan. Untick the box to see them all." : "No decks fit those answers. Try another topic."}</div>`}
       ${!S.more && pool.length > FIRST_SHOWN ? `<div class="actions"><button class="btn btn-secondary" id="find-more">Show more matches</button></div>` : ""}
       ${free}

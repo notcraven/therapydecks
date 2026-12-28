@@ -42,7 +42,7 @@ Sign-in with a one-time email link is built in and switches on when you add your
 
 Payments are not connected yet. While `enforceTiers` in `js/config.js` is `false`, every deck opens, and the Account page has a "Preview as" control so you can see the site the way Free, Core and Premium users will.
 
-Signed-out visitors' saved sessions and history stay in their browser. Signed-in visitors' sync to their account.
+Every deck needs an account, free ones included, so that everyone who opens the cards has agreed to the Terms. Signed-out visitors can browse, use the Deck Finder and see three sample cards from each free deck. The prompts of free decks stay in the public file `data/prompts.json`, so this is a step in the site, not a lock on the file. Signed-in visitors' saved sessions and history sync to their account.
 
 ## Next phase: payments
 

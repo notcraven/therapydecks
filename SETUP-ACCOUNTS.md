@@ -74,7 +74,7 @@ Free Supabase projects pause after a week with no activity, which would stop sig
 
 - First sign-in on a device moves any sessions and history already saved in that browser into the account.
 - Signed in: saved sessions and history sync across devices. The planner in progress and display settings stay per browser.
-- Signed out: everything saves in the browser, as before.
+- Signed out: people can browse and see sample cards, but need an account to open a deck.
 - Each person's plan lives in `profiles.tier` (`free`, `mid`, `premium`). People can read their own plan but can't change it. Stripe will set it in the next phase; until then you can change it by hand in **Table Editor > profiles**.
 
 ## Subscriptions (Stripe)

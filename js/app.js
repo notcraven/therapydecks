@@ -131,6 +131,7 @@
     async afterSignIn() {
       await this.loadProfile();
       await Terms.afterSignIn();
+      store.set("joinFrom", null);
       await Data.migrateLocal();
       renderAuthStatus();
     },
@@ -154,7 +155,8 @@
       location.href = data.url;
     },
     async sendLink(email, create) {
-      store.set("returnTo", location.hash && !location.hash.startsWith("#/account") ? location.hash : "#/account");
+      const from = store.get("joinFrom", null);
+      store.set("returnTo", from && from.hash && !from.hash.startsWith("#/account") ? from.hash : "#/account");
       return this.client.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: !!create } });
     },
     async signOut() { await this.client.auth.signOut(); this.user = null; this.profile = null; resetPrompts(); renderAuthStatus(); renderTrialBanner(); }
@@ -254,12 +256,21 @@
       } catch (e) { console.error("Migration failed", e); }
     }
   };
-  const canOpen = item => TIER_RANK[currentTier()] >= TIER_RANK[item.tier];
+  // Every deck needs an account, free ones included, so that everyone who uses the cards has agreed to the Terms.
+  const needsAccount = () => CFG.enforceTiers && Auth.enabled && !Auth.user;
+  const onPlan = item => TIER_RANK[currentTier()] >= TIER_RANK[item.tier];
+  const canOpen = item => onPlan(item) && !needsAccount();
+  const whyLocked = d => needsAccount() ? (d.tier === "free" ? "Create a free account to use this deck" : "Create an account to use this deck") : d.name + " is on " + label("tier", d.tier);
   function tierBadge(item) {
-    const locked = !canOpen(item);
+    const locked = !onPlan(item);
     return `<span class="badge tier-${esc(item.tier)}${locked ? " locked" : ""}">${esc(label("tier", item.tier))}${locked ? '<span class="visually-hidden"> (locked on your plan)</span>' : ""}</span>`;
   }
+  const SAMPLES = 3;
   function lockNote(item) {
+    if (needsAccount() && item.tier === "free") {
+      return `<div class="lock-note"><p><strong>This ${item.decks ? "guided arc" : "deck"} is free with an account.</strong> Create one to see every card and run it in session. No password or payment needed.</p><div class="actions"><a class="btn btn-primary" href="#/account" data-join="new">Create a free account</a><a class="btn btn-secondary" href="#/account" data-join="in">Sign in</a></div></div>
+        <div id="samples"></div>`;
+    }
     return `<div class="lock-note"><p><strong>This ${item.decks ? "guided arc" : "deck"} is part of ${esc(label("tier", item.tier))}.</strong> You can browse its details. ${Auth.profile && Auth.profile.trial_used ? "Upgrade" : "Start a free 7-day trial, no card needed,"} to open the prompts and run it in session.</p><a class="btn btn-primary" href="#/pricing">See plans</a></div>`;
   }
 
@@ -327,6 +338,18 @@
   }
   window.addEventListener("hashchange", closeCaution);
 
+  /* Shows visitors a few cards from a free deck before they decide whether to sign up. */
+  async function showSamples(deckId) {
+    const P = await loadPrompts(), el = $("#samples"), qs = (P[deckId] || []).slice(0, SAMPLES);
+    if (!el || !qs.length) return;
+    el.innerHTML = `<h2>Sample cards</h2><ol class="prompts">${qs.map(q => `<li>${esc(q)}</li>`).join("")}</ol>`;
+  }
+  document.addEventListener("click", e => {
+    const a = e.target.closest("[data-join]"); if (!a) return;
+    // The emailed link brings the person back to the page they came from.
+    store.set("joinFrom", { hash: location.hash, create: a.dataset.join === "new" }); store.set("wantPlan", null);
+  });
+
   /* ---------- Preferences ---------- */
   function applyPrefs() {
     const p = store.get("prefs", { light: false, large: false });
@@ -363,7 +386,7 @@
     const q = params.toString();
     history.replaceState(null, "", "#" + path + (q ? "?" + q : ""));
   }
-  const Finder = window.DeckFinder({ $, main, esc, plural, label, setTitle, toast, debounce, canOpen, tierBadge, sensitiveBadge, DECKS, getCatalog: () => CATALOG });
+  const Finder = window.DeckFinder({ $, main, esc, plural, label, setTitle, toast, debounce, canOpen, onPlan, needsAccount, tierBadge, sensitiveBadge, DECKS, getCatalog: () => CATALOG });
   const ROUTES = {
     "": renderHome, find: Finder.render, library: renderLibrary, deck: renderDeck, search: renderSearch, categories: renderCategories,
     guided: renderGuided, arc: renderArc, therapist: renderTherapist, planner: renderPlanner, saved: renderSaved,
@@ -453,6 +476,7 @@
         <div class="feature"><h3>Accessible by design</h3><p>Light mode, larger text, full keyboard control, and reduced motion support.</p></div>
       </div>
       <h2>Start free</h2>
+      ${needsAccount() ? `<p>These decks are free with an account. <a href="#/account" data-join="new">Create one</a> to open them.</p>` : ""}
       <div class="grid">${st.filter(d => d.tier === "free").map(d => deckTile(d)).join("")}</div>`;
   }
 
@@ -534,7 +558,7 @@
         </form>
         <h2>All prompts</h2>
         <div id="d-prompts"><p class="loading">Loading prompts…</p></div>` : lockNote(d)}`;
-    if (!open) return;
+    if (!open) { if ($("#samples")) showSamples(d.id); return; }
     const P = await loadPrompts();
     if (parseHash().parts[1] !== d.id) return;
     const qs = P[d.id] || [];
@@ -585,7 +609,7 @@
       const re = new RegExp("(" + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
       $("#s-hits").innerHTML = hits.slice(0, shown).map(x => {
         const open = canOpen(x.d);
-        return `<li><div>${open ? esc(x.q).replace(re, "<mark>$1</mark>") : `<span class="muted">Prompt available on ${esc(label("tier", x.d.tier))}</span>`}</div>
+        return `<li><div>${open ? esc(x.q).replace(re, "<mark>$1</mark>") : `<span class="muted">${needsAccount() && x.d.tier === "free" ? "Prompt available with a free account" : `Prompt available on ${esc(label("tier", x.d.tier))}`}</span>`}</div>
           <div class="from">From <a href="#/deck/${esc(x.d.id)}">${esc(x.d.name)}</a> · ${tierBadge(x.d)}${sensitiveBadge(x.d)}</div></li>`;
       }).join("");
       $("#s-more").innerHTML = hits.length > shown ? `<button class="btn btn-secondary" id="s-more-btn">Show more</button>` : "";
@@ -654,7 +678,7 @@
       <ol class="phases">${decks.map(d => `<li><h3><a href="#/deck/${esc(d.id)}">${esc(d.name)}</a></h3>
         <div class="meta muted">${plural(d.count, "prompt")} · ${esc(label("intensity", d.intensity))} intensity</div>
         ${open ? `<div class="actions" style="margin:.5rem 0 0"><button class="btn btn-secondary btn-small" data-action="run-deck" data-deck="${esc(d.id)}">Run this phase</button></div>` : ""}</li>`).join("")}</ol>`;
-    if (!open) return;
+    if (!open) { if ($("#samples")) showSamples(decks[0].id); return; }
     if (caution) showCautions([caution]);
     $("#a-run").onclick = async () => {
       const n = Math.max(1, +$("#a-n").value || 3);
@@ -748,7 +772,7 @@
     results.addEventListener("click", e => {
       const b = e.target.closest("[data-pick]"); if (!b) return;
       const d = DECKS[b.dataset.pick];
-      if (!canOpen(d)) { toast(d.name + " is on " + label("tier", d.tier)); return; }
+      if (!canOpen(d)) { toast(whyLocked(d)); return; }
       addToPlan(d.id, Math.min(5, d.count)); renderPlanner(); $("#p-find").focus();
     });
     if (!plan.length) return;
@@ -825,6 +849,7 @@
     const p = Auth.profile, mine = currentTier(), subscribed = p && ["trialing", "active", "past_due"].includes(p.subscription_status);
     const trialText = !p || !p.trial_used;
     const button = plan => {
+      if (plan.id === "free" && needsAccount()) return `<a class="btn btn-secondary" href="#/account" data-join="new">Create a free account</a>`;
       if (plan.id === "free") return `<a class="btn btn-secondary" href="#/library">${mine === "free" ? "Browse the library" : "Included"}</a>`;
       if (!CFG.enforceTiers || !Auth.enabled) return `<button class="btn btn-primary" disabled>Coming soon</button>`;
       if (!Auth.user) return `<a class="btn btn-primary" href="#/account" data-plan="${plan.id}">${trialText ? "Start free trial" : "Subscribe"}</a>`;
@@ -835,7 +860,7 @@
     };
     main.innerHTML = `
       <h1>Pricing</h1>
-      <p class="lede">Browse the full library on any plan. Your plan sets which decks you can open and run. Paid plans start with a free 7-day trial, no card needed. Cancel anytime.</p>
+      <p class="lede">Browse the full library on any plan. Your plan sets which decks you can open and run, and every plan needs an account. Paid plans start with a free 7-day trial, no card needed. Cancel anytime.</p>
       <div class="plans">${CFG.plans.map(plan => {
         const c = counts(plan.id);
         return `<section class="plan${plan.id === "premium" ? " featured" : ""}" aria-labelledby="plan-${plan.id}">
@@ -848,7 +873,7 @@
       }).join("")}</div>
       ${subscribed ? `<p class="muted" style="margin-top:1.5rem">Change plans, update your card, or cancel from <a href="#/account">your account</a>.</p>` : ""}
       <p class="muted" style="margin-top:1rem">Subscriptions renew monthly until canceled. See the <a href="#/terms">Terms</a> and <a href="#/refunds">Refund Policy</a>.</p>`;
-    main.querySelectorAll("[data-plan]").forEach(a => a.addEventListener("click", () => { store.set("wantPlan", a.dataset.plan); toast("Create an account or sign in first, then you'll go straight to checkout."); }));
+    main.querySelectorAll("[data-plan]").forEach(a => a.addEventListener("click", () => { store.set("wantPlan", a.dataset.plan); store.set("joinFrom", null); toast("Create an account or sign in first, then you'll go straight to checkout."); }));
     main.querySelectorAll("[data-checkout]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "Opening checkout…"; Auth.billing({ plan: b.dataset.checkout }).finally(() => { b.disabled = false; }); });
     main.querySelectorAll("[data-manage]").forEach(b => b.onclick = () => Auth.billing({ action: "portal" }));
   }
@@ -871,12 +896,12 @@
     setTitle("Account");
     const t = currentTier();
     const planName = id => (CFG.plans.find(p => p.id === id) || {}).name || id;
-    const creating = !!store.get("wantPlan", null); // came from a plan on the Pricing page
+    const from = store.get("joinFrom", null), creating = !!store.get("wantPlan", null) || !!(from && from.create); // came from a plan or a free deck
     let top;
     if (!Auth.enabled) {
       top = `<p class="lede">Accounts aren't connected yet. Everything you save stays in this browser.</p>`;
     } else if (!Auth.user) {
-      top = `<p class="lede">An account keeps saved sessions and history with you on any device. No password needed: we email you a one-time link.</p>
+      top = `<p class="lede">You need an account to open decks, including the free ones. It also keeps your saved sessions and history with you on any device. No password needed: we email you a one-time link.</p>
         <form class="filters" id="acc-form" novalidate>
           <fieldset class="acc-mode"><legend class="visually-hidden">Do you have an account?</legend>
             <div class="check"><input type="radio" name="acc-mode" id="acc-in" value="in"${creating ? "" : " checked"}><label for="acc-in">Sign in</label></div>
@@ -964,7 +989,7 @@
     };
     const wipe = $("#acc-wipe"); if (wipe) wipe.onclick = async () => {
       if (!(await ask("Erase saved sessions, history, planner, and settings on this device?", "Erase"))) return;
-      ["plan", "saved", "history", "prefs", "previewTier", "planMode", "cautions", "agreed", "opened"].forEach(k => { try { localStorage.removeItem("td." + k); } catch (e) { /* ignore */ } });
+      ["plan", "saved", "history", "prefs", "previewTier", "planMode", "cautions", "agreed", "opened", "joinFrom"].forEach(k => { try { localStorage.removeItem("td." + k); } catch (e) { /* ignore */ } });
       applyPrefs(); updatePlannerCount(); renderAccount(); toast("Erased");
     };
   }
@@ -1029,7 +1054,7 @@
     let cards = [], i = 0, title = "", items = [], hidden = false, returnFocus = null, maxSeen = 0;
     // Resolves true once the session is on screen, false if there was nothing to draw or a caution was declined.
     async function open(list, t, its) {
-      if (!list.length) { toast("No cards to draw. Check your plan or deck access."); return false; }
+      if (!list.length) { toast(needsAccount() ? "Create a free account or sign in to run a session" : "No cards to draw. Check your plan or deck access."); return false; }
       if (!(await showCautions((its || []).map(x => cautionOf(DECKS[x.deckId]))))) return false;
       cards = list; i = 0; title = t; items = its || []; hidden = false; maxSeen = 1;
       returnFocus = document.activeElement;
@@ -1111,7 +1136,7 @@
     const b = e.target.closest("[data-action]"); if (!b) return;
     const d = DECKS[b.dataset.deck];
     if (b.dataset.action === "add-plan") {
-      if (!canOpen(d)) { toast(d.name + " is on " + label("tier", d.tier)); return; }
+      if (!canOpen(d)) { toast(whyLocked(d)); return; }
       addToPlan(d.id, Math.min(5, d.count));
     }
     if (b.dataset.action === "run-deck") {
