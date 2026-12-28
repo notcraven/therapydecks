@@ -277,8 +277,9 @@
     const q = params.toString();
     history.replaceState(null, "", "#" + path + (q ? "?" + q : ""));
   }
+  const Finder = window.DeckFinder({ $, main, esc, plural, label, setTitle, toast, debounce, canOpen, tierBadge, DECKS, getCatalog: () => CATALOG });
   const ROUTES = {
-    "": renderHome, library: renderLibrary, deck: renderDeck, search: renderSearch, categories: renderCategories,
+    "": renderHome, find: Finder.render, library: renderLibrary, deck: renderDeck, search: renderSearch, categories: renderCategories,
     guided: renderGuided, arc: renderArc, therapist: renderTherapist, planner: renderPlanner, saved: renderSaved,
     history: renderHistory, pricing: renderPricing, account: renderAccount, about: renderAbout, contact: renderContact,
     terms: renderLegal, privacy: renderLegal, refunds: renderLegal
@@ -342,7 +343,7 @@
           <h1 class="hero-title"><span class="strip strip-a">Better questions.</span> <span class="strip strip-b">Real talk.</span></h1>
           <p class="bubble">For clinicians, counselors, educators and facilitators.</p>
           <p class="lede">A digital library of reflective prompt decks you can draw from in the browser, on a laptop, tablet or phone.</p>
-          <div class="actions"><a class="btn btn-primary" href="#/library">Browse the library</a><a class="btn btn-secondary" href="#/planner">Plan a session</a></div>
+          <div class="actions"><a class="btn btn-primary" href="#/find">Help me choose a deck</a><a class="btn btn-secondary" href="#/library">Browse the library</a></div>
           <div class="stats">
             <div class="stat"><b>${fmt(st.length)}</b>decks</div>
             <div class="stat"><b>${fmt(CATALOG.arcs.length)}</b>guided arcs</div>
@@ -357,6 +358,7 @@
       </section>
       <h2>How it works</h2>
       <div class="grid">
+        <div class="feature"><h3>Deck Finder</h3><p>Answer up to four quick questions and get a short list of <a href="#/find">decks that fit</a>.</p></div>
         <div class="feature"><h3>Deck Library</h3><p>Decks organized by audience, topic, and clinical style.</p></div>
         <div class="feature"><h3>Guided Decks</h3><p>Multi-phase arcs that move from opening up to carrying work forward.</p></div>
         <div class="feature"><h3>Session Planner</h3><p>Combine several decks, choose how many cards to draw from each, and get a random selection.</p></div>
@@ -375,7 +377,7 @@
     const all = CATALOG.decks;
     main.innerHTML = `
       <h1>Deck Library</h1>
-      <p class="lede">Every deck, filterable by audience, clinical style, intensity, and plan.</p>
+      <p class="lede">Every deck, filterable by audience, clinical style, intensity, and plan. Not sure where to start? <a href="#/find">Let the finder help you choose</a>.</p>
       <form class="filters" role="search" onsubmit="return false">
         <div class="field grow"><label for="f-q">Deck name</label><input type="search" id="f-q" data-param="q" value="${esc(params.get("q") || "")}" placeholder="e.g. grief, ADHD, boundaries"></div>
         ${selectField("f-aud", "Audience", "audience", uniq(all, "audience"), params.get("audience"))}
