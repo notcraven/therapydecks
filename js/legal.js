@@ -1,5 +1,5 @@
 /* TherapyDecks legal pages. Plain HTML strings rendered by app.js at #/terms, #/privacy and #/refunds.
-   Update LEGAL_UPDATED whenever the wording changes. */
+   Update LEGAL_UPDATED whenever the wording changes, or give one page its own "updated" date. */
 window.LEGAL_UPDATED = "December 14, 2026";
 window.LEGAL = {
 
@@ -67,7 +67,7 @@ terms: { title: "Terms of Service", html: `
 <p>Email <a href="mailto:hello@therapydecks.com">hello@therapydecks.com</a>.</p>
 ` },
 
-privacy: { title: "Privacy Policy", html: `
+privacy: { title: "Privacy Policy", updated: "December 28, 2026", html: `
 <p class="lede">TherapyDecks collects as little as it can. There are no ads, no analytics, and no tracking. This policy explains what is stored, where, and what you can do about it. TherapyDecks is run by Cort Craven, an individual in Michigan.</p>
 
 <h2>What is collected</h2>
@@ -82,7 +82,7 @@ privacy: { title: "Privacy Policy", html: `
 <p>Saved session names and history titles are free text. Don't put client names or other details that could identify a client there. TherapyDecks is not built to hold health information, and it is not set up to meet HIPAA requirements.</p>
 
 <h2>What stays in your browser</h2>
-<p>Display settings (theme and text size), the session you're building in the Planner, and, if you aren't signed in, your saved sessions and history are stored in your browser's local storage on your device. They aren't sent to TherapyDecks. When you sign in, your sign-in session is kept there too. TherapyDecks doesn't set advertising or tracking cookies. Stripe sets its own cookies on its checkout and billing pages to process payments and prevent fraud.</p>
+<p>Display settings (theme and text size), the session you're building in the Planner, a list of the deck cautions you've read, and, if you aren't signed in, your saved sessions and history are stored in your browser's local storage on your device. They aren't sent to TherapyDecks. When you sign in, your sign-in session is kept there too. TherapyDecks doesn't set advertising or tracking cookies. Stripe sets its own cookies on its checkout and billing pages to process payments and prevent fraud.</p>
 
 <h2>Who helps run the service</h2>
 <p>These companies process data for TherapyDecks, only to provide the service:</p>

@@ -241,6 +241,70 @@
     return `<div class="lock-note"><p><strong>This ${item.decks ? "guided arc" : "deck"} is part of ${esc(label("tier", item.tier))}.</strong> You can browse its details. ${Auth.profile && Auth.profile.trial_used ? "Upgrade" : "Start a free 7-day trial, no card needed,"} to open the prompts and run it in session.</p><a class="btn btn-primary" href="#/pricing">See plans</a></div>`;
   }
 
+  /* ---------- Cautions for sensitive decks (wording and deck list: cautions.js) ---------- */
+  const CAUTION_FOR = {};
+  window.CAUTIONS.groups.forEach(g => g.ids.forEach(id => { CAUTION_FOR[id] = g; }));
+  const HELP_ALL = `In the US, call or text <a href="tel:988">988</a> any time. If danger is immediate, call 911. Outside the US, contact your local emergency number.`;
+  // A phase shares the caution of the guided deck it belongs to, so people read it once for the whole series.
+  function cautionOf(item) {
+    const x = item && item.arcId ? ARCS[item.arcId] : item, g = x && CAUTION_FOR[x.id];
+    if (!g) return null;
+    const own = x.decks ? DECKS[x.decks[0]].contentNote : x.contentNote;
+    return { id: x.id, name: x.name, topic: g.topic, text: own || (g.own && g.own[x.id]) || g.text || "", help: g.help || "" };
+  }
+  const sensitiveBadge = item => cautionOf(item) ? `<span class="badge sensitive">Caution</span>` : "";
+  const cautionRead = c => store.get("cautions", {})[c.id] === window.CAUTIONS.version;
+  function markCautionsRead(list) {
+    const seen = store.get("cautions", {});
+    list.forEach(c => { seen[c.id] = window.CAUTIONS.version; });
+    store.set("cautions", seen);
+  }
+  function cautionBanner(c) {
+    return `<section class="caution-box" aria-label="Caution">
+      <p class="caution-flag">Caution: sensitive topic</p>
+      <p>${esc(c.text)}</p>
+      <p>${c.help ? c.help + " " : ""}${HELP_ALL}</p>
+      <p>These cards are not treatment and are not made for a crisis. <a href="#/about?at=care">How to use sensitive decks</a></p>
+    </section>`;
+  }
+  let cautionDialog = null;
+  function closeCaution() { if (cautionDialog) cautionDialog.close("gone"); }
+  /* Resolves true once every caution in the list has been read, false if the person chose not to go on or left the page. */
+  function showCautions(list) {
+    const todo = list.filter((c, i) => c && !cautionRead(c) && list.findIndex(x => x && x.id === c.id) === i);
+    if (!todo.length) return Promise.resolve(true);
+    closeCaution();
+    return new Promise(resolve => {
+      const one = todo.length === 1, helps = [...new Set(todo.map(c => c.help).filter(Boolean))];
+      const d = cautionDialog = document.createElement("dialog");
+      d.className = "ask caution";
+      d.setAttribute("aria-labelledby", "caution-title");
+      d.innerHTML = `<div class="caution-scroll" tabindex="0" role="group" aria-labelledby="caution-title">
+          <p class="caution-flag">Caution: sensitive topic</p>
+          <h2 id="caution-title">${one ? esc(todo[0].name) : `${todo.length} decks in this session need care`}</h2>
+          ${todo.map(c => `${one ? "" : `<h3>${esc(c.name)}</h3>`}<p>${esc(c.text)}</p>`).join("")}
+          <ul>
+            <li>Read the cards first and leave out any that don't fit.</li>
+            <li>Anyone can skip a card or stop at any point.</li>
+            <li>Know who to turn to if this brings up more than expected.</li>
+          </ul>
+          <div class="caution-help"><p><strong>These cards are not treatment and are not made for a crisis.</strong> ${HELP_ALL}</p>${helps.map(h => `<p>${h}</p>`).join("")}</div>
+          <p class="caution-small"><a href="#/about?at=care">How to use sensitive decks</a>. You'll see this once per deck on this device. The caution stays on the deck's page.</p>
+        </div>
+        <div class="actions"><button class="btn btn-secondary" value="no">Not now</button><button class="btn btn-primary" value="yes">I understand, continue</button></div>`;
+      document.body.appendChild(d);
+      d.addEventListener("click", e => { const b = e.target.closest("button"); if (b) d.close(b.value); });
+      d.addEventListener("close", () => {
+        const yes = d.returnValue === "yes";
+        if (yes) markCautionsRead(todo);
+        if (cautionDialog === d) cautionDialog = null;
+        d.remove(); resolve(yes);
+      });
+      d.showModal(); d.querySelector(".caution-scroll").focus();
+    });
+  }
+  window.addEventListener("hashchange", closeCaution);
+
   /* ---------- Preferences ---------- */
   function applyPrefs() {
     const p = store.get("prefs", { light: false, large: false });
@@ -277,7 +341,7 @@
     const q = params.toString();
     history.replaceState(null, "", "#" + path + (q ? "?" + q : ""));
   }
-  const Finder = window.DeckFinder({ $, main, esc, plural, label, setTitle, toast, debounce, canOpen, tierBadge, DECKS, getCatalog: () => CATALOG });
+  const Finder = window.DeckFinder({ $, main, esc, plural, label, setTitle, toast, debounce, canOpen, tierBadge, sensitiveBadge, DECKS, getCatalog: () => CATALOG });
   const ROUTES = {
     "": renderHome, find: Finder.render, library: renderLibrary, deck: renderDeck, search: renderSearch, categories: renderCategories,
     guided: renderGuided, arc: renderArc, therapist: renderTherapist, planner: renderPlanner, saved: renderSaved,
@@ -311,7 +375,7 @@
     const arc = d.arcId ? ARCS[d.arcId] : null;
     return `<article class="tile">
       <h3><a class="stretch" href="#/deck/${esc(d.id)}">${esc(d.name)}</a></h3>
-      <div class="badges">${tierBadge(d)}<span class="badge">${esc(label("audience", d.audience))}</span><span class="badge">${esc(label("intensity", d.intensity))}</span></div>
+      <div class="badges">${tierBadge(d)}<span class="badge">${esc(label("audience", d.audience))}</span><span class="badge">${esc(label("intensity", d.intensity))}</span>${sensitiveBadge(d)}</div>
       <div class="meta">${plural(d.count, "prompt")} · ${esc(label("style", d.style))}${arc ? ` · Phase ${esc(d.phase)} of ${esc(arc.name)}` : ""}</div>
       ${opts.noActions ? "" : `<div class="tile-actions"><button class="btn btn-ghost btn-small" data-action="add-plan" data-deck="${esc(d.id)}">+ Planner</button></div>`}
     </article>`;
@@ -320,7 +384,7 @@
     const n = a.decks.reduce((s, id) => s + DECKS[id].count, 0);
     return `<article class="tile">
       <h3><a class="stretch" href="#/arc/${esc(a.id)}">${esc(a.name)}</a></h3>
-      <div class="badges">${tierBadge(a)}<span class="badge">${esc(label("audience", a.audience))}</span></div>
+      <div class="badges">${tierBadge(a)}<span class="badge">${esc(label("audience", a.audience))}</span>${sensitiveBadge(a)}</div>
       <div class="meta">${plural(a.decks.length, "phase")} · ${plural(n, "prompt")}</div>
     </article>`;
   }
@@ -428,7 +492,7 @@
     if (!d) return renderNotFound();
     setTitle(d.name);
     const arc = d.arcId ? ARCS[d.arcId] : null;
-    const open = canOpen(d);
+    const open = canOpen(d), caution = cautionOf(d);
     main.innerHTML = `
       <p class="crumbs"><a href="#/library">Deck Library</a>${arc ? ` / <a href="#/arc/${esc(arc.id)}">${esc(arc.name)}</a>` : ""}</p>
       <div class="deck-head">
@@ -438,7 +502,7 @@
           ${arc ? `<p class="muted">Phase ${esc(d.phase)} of the ${esc(arc.name)} guided arc.</p>` : ""}
         </div>
       </div>
-      ${d.contentNote ? `<div class="note"><strong>Content note.</strong> ${esc(d.contentNote)}</div>` : ""}
+      ${caution ? cautionBanner(caution) : d.contentNote ? `<div class="note"><strong>Content note.</strong> ${esc(d.contentNote)}</div>` : ""}
       ${open ? `
         <form class="filters" onsubmit="return false" aria-label="Start a session">
           <div class="field"><label for="d-n">Cards to draw</label><input type="number" id="d-n" min="1" max="${d.count}" value="${Math.min(10, d.count)}"></div>
@@ -452,11 +516,18 @@
     const P = await loadPrompts();
     if (parseHash().parts[1] !== d.id) return;
     const qs = P[d.id] || [];
-    $("#d-prompts").innerHTML = `<ol class="prompts">${qs.map(q => `<li>${esc(q)}</li>`).join("")}</ol>`;
-    $("#d-run").addEventListener("click", () => {
+    const showPrompts = () => { const el = $("#d-prompts"); if (el) el.innerHTML = `<ol class="prompts">${qs.map(q => `<li>${esc(q)}</li>`).join("")}</ol>`; };
+    if (!caution || cautionRead(caution)) showPrompts();
+    else {
+      $("#d-prompts").innerHTML = `<div class="empty"><p>The cards are hidden until you've read the caution for this deck.</p><button class="btn btn-primary" id="d-caution">Read the caution</button></div>`;
+      const askFirst = async () => { if (await showCautions([caution]) && parseHash().parts[1] === d.id) showPrompts(); };
+      $("#d-caution").onclick = askFirst;
+      askFirst();
+    }
+    $("#d-run").addEventListener("click", async () => {
       const n = Math.max(1, Math.min(qs.length, +$("#d-n").value || 10));
       const list = $("#d-shuf").checked ? shuffle(qs).slice(0, n) : qs.slice(0, n);
-      Runner.open(list.map(q => ({ q, deck: d.name })), d.name, [{ deckId: d.id, count: n }]);
+      if (await Runner.open(list.map(q => ({ q, deck: d.name })), d.name, [{ deckId: d.id, count: n }]) && $("#d-caution")) showPrompts();
     });
   }
 
@@ -493,7 +564,7 @@
       $("#s-hits").innerHTML = hits.slice(0, shown).map(x => {
         const open = canOpen(x.d);
         return `<li><div>${open ? esc(x.q).replace(re, "<mark>$1</mark>") : `<span class="muted">Prompt available on ${esc(label("tier", x.d.tier))}</span>`}</div>
-          <div class="from">From <a href="#/deck/${esc(x.d.id)}">${esc(x.d.name)}</a> · ${tierBadge(x.d)}</div></li>`;
+          <div class="from">From <a href="#/deck/${esc(x.d.id)}">${esc(x.d.name)}</a> · ${tierBadge(x.d)}${sensitiveBadge(x.d)}</div></li>`;
       }).join("");
       $("#s-more").innerHTML = hits.length > shown ? `<button class="btn btn-secondary" id="s-more-btn">Show more</button>` : "";
       const mb = $("#s-more-btn"); if (mb) mb.onclick = () => { shown += 50; draw(); };
@@ -545,13 +616,13 @@
     const a = ARCS[parts[1]];
     if (!a) return renderNotFound();
     setTitle(a.name);
-    const decks = a.decks.map(id => DECKS[id]), open = canOpen(a);
+    const decks = a.decks.map(id => DECKS[id]), open = canOpen(a), caution = cautionOf(a);
     const notes = [...new Set(decks.map(d => d.contentNote).filter(Boolean))];
     main.innerHTML = `
       <p class="crumbs"><a href="#/guided">Guided Decks</a></p>
       <h1>${esc(a.name)}</h1>
       <div class="badges">${tierBadge(a)}<span class="badge">${esc(label("audience", a.audience))}</span><span class="badge">${plural(decks.length, "phase")}</span></div>
-      ${notes.map(n => `<div class="note"><strong>Content note.</strong> ${esc(n)}</div>`).join("")}
+      ${caution ? cautionBanner(caution) : notes.map(n => `<div class="note"><strong>Content note.</strong> ${esc(n)}</div>`).join("")}
       ${open ? `<form class="filters" onsubmit="return false" aria-label="Run the full arc">
           <div class="field"><label for="a-n">Cards per phase</label><input type="number" id="a-n" min="1" max="50" value="3"></div>
           <button class="btn btn-primary" id="a-run">Run full arc</button>
@@ -562,6 +633,7 @@
         <div class="meta muted">${plural(d.count, "prompt")} · ${esc(label("intensity", d.intensity))} intensity</div>
         ${open ? `<div class="actions" style="margin:.5rem 0 0"><button class="btn btn-secondary btn-small" data-action="run-deck" data-deck="${esc(d.id)}">Run this phase</button></div>` : ""}</li>`).join("")}</ol>`;
     if (!open) return;
+    if (caution) showCautions([caution]);
     $("#a-run").onclick = async () => {
       const n = Math.max(1, +$("#a-n").value || 3);
       const items = decks.map(d => ({ deckId: d.id, count: n }));
@@ -615,7 +687,7 @@
       <h2>In this session</h2>
       ${plan.length ? `<ul class="plan-list">${plan.map((x, i) => {
         const d = DECKS[x.deckId]; if (!d) return "";
-        return `<li><span class="name"><a href="#/deck/${esc(d.id)}">${esc(d.name)}</a> ${tierBadge(d)}</span>
+        return `<li><span class="name"><a href="#/deck/${esc(d.id)}">${esc(d.name)}</a> ${tierBadge(d)}${sensitiveBadge(d)}</span>
           <label class="check" for="pc-${i}">Cards <input type="number" id="pc-${i}" data-idx="${i}" min="1" max="${d.count}" value="${esc(x.count)}"></label>
           <button class="btn btn-ghost btn-small" data-move="${i}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(d.name)} up">↑</button>
           <button class="btn btn-ghost btn-small" data-move="${i}" data-dir="1" ${i === plan.length - 1 ? "disabled" : ""} aria-label="Move ${esc(d.name)} down">↓</button>
@@ -833,21 +905,29 @@
     };
     const wipe = $("#acc-wipe"); if (wipe) wipe.onclick = async () => {
       if (!(await ask("Erase saved sessions, history, planner, and settings on this device?", "Erase"))) return;
-      ["plan", "saved", "history", "prefs", "previewTier", "planMode"].forEach(k => { try { localStorage.removeItem("td." + k); } catch (e) { /* ignore */ } });
+      ["plan", "saved", "history", "prefs", "previewTier", "planMode", "cautions"].forEach(k => { try { localStorage.removeItem("td." + k); } catch (e) { /* ignore */ } });
       applyPrefs(); updatePlannerCount(); renderAccount(); toast("Erased");
     };
   }
 
   /* ---------- About / Contact / 404 ---------- */
-  function renderAbout() {
+  // Links such as #/about?at=care go straight to one section. Wait for the router's scroll to top.
+  function scrollToSection(params) {
+    const at = params.get("at"), h = at && document.getElementById("at-" + at);
+    if (h) setTimeout(() => { h.setAttribute("tabindex", "-1"); h.scrollIntoView(); h.focus({ preventScroll: true }); }, 0);
+  }
+  function renderAbout({ params }) {
     setTitle("About");
     main.innerHTML = `
       <h1>About TherapyDecks</h1>
       <p class="lede">TherapyDecks is a digital library of therapeutic question card decks for clinicians, counselors, educators, and facilitators.</p>
       <p>Each deck is a bank of reflective prompts written to stand on its own: every card makes sense without the one before it, so you can shuffle, mix decks, or pull a single question mid-session. Guided arcs work differently: they move through a theme in phases, and the cards within each phase build on each other, so they run in order.</p>
       <p>TherapyDecks was built by Cort Craven and is part of <a href="https://creativemodecounseling.com/">Creative Mode Counseling</a>. The site is designed to work with a keyboard, a screen reader, larger text, and reduced motion.</p>
-      <h2>Using prompts responsibly</h2>
-      <p>Prompts are for general reflection. They are not assessment, diagnosis, or treatment, and they do not replace clinical judgment. Review a deck before using it with a client, especially decks marked with a content note or deep intensity, and offer choice about which questions to answer.</p>`;
+      <h2 id="at-care">Using prompts responsibly</h2>
+      <p>Prompts are for general reflection. They are not assessment, diagnosis, or treatment, and they do not replace clinical judgment. Review a deck before using it with a client, especially decks marked Caution, with a content note or with deep intensity, and offer choice about which questions to answer.</p>
+      <p>A deck marked Caution covers a topic that can cause strong distress. Read its caution and its cards first, leave out any that don't fit, and stay within your training. Tell people what the topic is before you begin, let anyone skip a card or stop, and have a plan for what you'll do if someone is distressed or at risk.</p>
+      <p>TherapyDecks is not a crisis service. ${HELP_ALL}</p>`;
+    scrollToSection(params);
   }
   function renderContact() {
     setTitle("Contact");
@@ -862,7 +942,7 @@
     if (!page) return renderNotFound();
     setTitle(page.title);
     const other = [["terms", "Terms of Service"], ["privacy", "Privacy Policy"], ["refunds", "Refund Policy"]].filter(x => x[0] !== r.parts[0]);
-    main.innerHTML = `<article class="legal"><h1>${esc(page.title)}</h1><p class="muted">Last updated ${esc(window.LEGAL_UPDATED)}</p>${page.html}
+    main.innerHTML = `<article class="legal"><h1>${esc(page.title)}</h1><p class="muted">Last updated ${esc(page.updated || window.LEGAL_UPDATED)}</p>${page.html}
       <p class="muted legal-more">Also see ${other.map(x => `<a href="#/${x[0]}">${x[1]}</a>`).join(" and ")}.</p></article>`;
   }
   /* ---------- Copy attribution ---------- */
@@ -887,13 +967,16 @@
   const Runner = (() => {
     const el = $("#runner");
     let cards = [], i = 0, title = "", items = [], hidden = false, returnFocus = null, maxSeen = 0;
-    function open(list, t, its) {
-      if (!list.length) { toast("No cards to draw. Check your plan or deck access."); return; }
+    // Resolves true once the session is on screen, false if there was nothing to draw or a caution was declined.
+    async function open(list, t, its) {
+      if (!list.length) { toast("No cards to draw. Check your plan or deck access."); return false; }
+      if (!(await showCautions((its || []).map(x => cautionOf(DECKS[x.deckId]))))) return false;
       cards = list; i = 0; title = t; items = its || []; hidden = false; maxSeen = 1;
       returnFocus = document.activeElement;
       el.hidden = false; document.body.style.overflow = "hidden";
       render(true);
       document.addEventListener("keydown", onKey);
+      return true;
     }
     function close() {
       logHistory();

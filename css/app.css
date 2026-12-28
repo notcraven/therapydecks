@@ -375,3 +375,29 @@ dialog.ask p { margin-top: 0; font-weight: 700; }
 .find-flag { align-self: flex-start; background: var(--yellow); color: var(--ink); border: 2px solid var(--ink); font-weight: 900; text-transform: uppercase; letter-spacing: .06em; font-size: .78em; padding: .1em .6em; }
 .find-end { margin-top: 2rem; }
 @media (max-width: 480px) { .find-foot .btn { padding: .6em .8em; font-size: .82em; } .find-foot .actions { gap: .5rem; } }
+
+/* ---------- Cautions for sensitive decks ---------- */
+.badge.sensitive { background: var(--yellow); color: #141414; }
+.badge.sensitive::before { content: "!"; display: inline-block; width: 1.25em; margin-right: .35em; border-radius: 50%; background: #141414; color: var(--yellow); text-align: center; line-height: 1.25; font-weight: 900; }
+.caution-box { background: var(--yellow); color: #141414; border: 4px solid #141414; outline: 3px solid var(--edge); box-shadow: 7px 7px 0 3px var(--edge); padding: 1rem 1.2rem; margin: 1.4rem 0 1.8rem; font-weight: 600; }
+.caution-box p { margin: .6rem 0 0; }
+.caution-box a { color: #141414; }
+.caution-flag { font-family: var(--display); font-weight: 400; font-size: 1.5em; line-height: 1.2; letter-spacing: 1px; }
+.caution-box .caution-flag { margin: 0; }
+dialog.caution { max-width: 36rem; width: calc(100% - 2rem); max-height: calc(100dvh - 2rem); padding: 0; overflow: hidden; }
+dialog.caution[open] { display: flex; flex-direction: column; }
+.caution-scroll { overflow: auto; overscroll-behavior: contain; min-height: 0; padding: 0 1.4rem .4rem; }
+.caution-scroll:focus-visible { outline-offset: -4px; }
+dialog.caution .caution-flag { background: var(--yellow); color: #141414; margin: 0 -1.4rem 1rem; padding: .6rem 1.4rem; border-bottom: var(--border); }
+dialog.caution h2 { margin: 0 0 .6rem; }
+dialog.caution h3 { margin: 1rem 0 .3rem; }
+dialog.caution p { font-weight: 600; margin: 0 0 .8rem; }
+dialog.caution ul { margin: 0 0 1rem; padding-left: 1.3rem; }
+.caution-help { border: var(--border); background: var(--card-2); padding: .8rem 1rem; margin-bottom: .9rem; }
+.caution-help p:last-child { margin-bottom: 0 !important; }
+dialog.caution .caution-small { font-weight: 400; font-size: .9em; color: var(--muted); }
+dialog.caution > .actions { margin: 0; padding: .9rem 1.4rem 1.1rem; border-top: var(--border); flex-shrink: 0; }
+@media (max-width: 480px) { dialog.caution > .actions .btn { flex: 1 1 100%; } dialog.caution > .actions { gap: .6rem; } }
+#at-care { scroll-margin-top: 6rem; }
+.caution-box a[href^="tel"], .caution-help a[href^="tel"] { white-space: nowrap; }
+@media (max-width: 480px) { dialog.caution > .actions .btn { text-align: center; justify-content: center; } }

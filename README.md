@@ -8,6 +8,7 @@ Static rebuild of therapydecks.com. Plain HTML, CSS and JavaScript, with no buil
 - `css/app.css`: all styling, including light mode and larger text
 - `js/config.js`: settings you edit (plans, prices, contact email, Stripe links, tier enforcement)
 - `js/app.js`: the app
+- `js/cautions.js`: which decks are marked Caution, with the wording of each caution (add new sensitive decks here)
 - `data/catalog.json`: deck and guided arc details (names, tiers, audience, style, intensity, content notes)
 - `data/prompts.json`: every prompt, keyed by deck
 - `cleanup-report.csv`: what changed from the Base44 export

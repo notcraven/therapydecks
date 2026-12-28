@@ -2,7 +2,7 @@
    Topic tags and descriptions live in finder-data.js. Answers stay in memory only: nothing is stored or sent. */
 window.DeckFinder = function (ctx) {
   "use strict";
-  const { $, main, esc, plural, label, setTitle, canOpen, tierBadge, DECKS, getCatalog } = ctx;
+  const { $, main, esc, plural, label, setTitle, canOpen, tierBadge, sensitiveBadge, DECKS, getCatalog } = ctx;
   const F = window.FINDER;
   const TOPIC = Object.fromEntries(F.topics.map(t => [t.id, t]));
   const MAX_TOPICS = 3, FIRST_SHOWN = 6, MOST_SHOWN = 12;
@@ -218,10 +218,10 @@ window.DeckFinder = function (ctx) {
     return `<article class="tile find-result${top ? " find-top" : ""}">
       ${top ? `<span class="find-flag">Best match</span>` : ""}
       <h3><a class="stretch" href="${esc(href)}">${esc(x.name)}</a></h3>
-      <div class="badges">${tierBadge(x)}<span class="badge">${esc(label("audience", x.audience))}</span><span class="badge">${esc(depth)}</span></div>
+      <div class="badges">${tierBadge(x)}<span class="badge">${esc(label("audience", x.audience))}</span><span class="badge">${esc(depth)}</span>${sensitiveBadge(x)}</div>
       <p class="find-desc">${esc(it.desc)}</p>
       <div class="meta">${facts}</div>
-      <div class="meta">Fits: ${hits.map(t => esc(TOPIC[t].label)).join(", ")}${it.note ? " · Has a content note" : ""}</div>
+      <div class="meta">Fits: ${hits.map(t => esc(TOPIC[t].label)).join(", ")}${it.note && !sensitiveBadge(x) ? " · Has a content note" : ""}</div>
       ${!arc && canOpen(x) ? `<div class="tile-actions"><button class="btn btn-ghost btn-small" data-action="add-plan" data-deck="${esc(x.id)}">+ Planner</button></div>` : ""}
     </article>`;
   }
