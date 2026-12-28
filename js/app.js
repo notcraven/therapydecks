@@ -578,11 +578,12 @@
   /* ---------- Therapist practice ---------- */
   function renderTherapist() {
     setTitle("Therapist Practice");
-    const list = CATALOG.decks.filter(d => d.collection === "therapist");
+    const list = CATALOG.decks.filter(d => d.collection === "therapist" && !d.arc);
+    const arcs = CATALOG.arcs.filter(a => a.collection === "therapist");
     main.innerHTML = `
       <h1>Therapist Practice</h1>
       <p class="lede">Decks for clinicians: supervision, consultation groups, peer reflection, and your own practice. Use them to think through ethics, bias, rupture and repair, and sustainability.</p>
-      <div class="grid">${list.map(d => deckTile(d)).join("")}</div>`;
+      <div class="grid">${arcs.map(arcTile).join("")}${list.map(d => deckTile(d)).join("")}</div>`;
   }
 
   /* ---------- Planner ---------- */
